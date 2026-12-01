@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+      - "maintenance/*"
       - "ws/**"
   pull_request:
     branches:
       - main
+      - "maintenance/*"
 
 permissions:
   contents: read

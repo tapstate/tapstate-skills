@@ -114,8 +114,10 @@ images, target constraints and affected documents before retrying.
 Nest can combine several changes into one document. Compare the new output
 with the last emitted key per root and destination. A delete needs that saved
 key even when no new document exists. Keep this history with its source
-positions across restart and writer handover. A child event alone cannot
-reconstruct the previous assembled output. Check runtime support for the
+positions across restart and writer handover. If the output last sent was
+100 and Nest combines changes to 101 and 102, the move must locate 100.
+The current root already contains 102. A missing history field gives no
+evidence that the destination was empty. Check runtime support for the
 specific transition before relying on it.
 
 For a previously started task, including first use, replacement or removal
@@ -136,8 +138,10 @@ of an explicit key, follow these checks before retaining a cursor.
 After a lost acknowledgement, the write may already have committed and the
 old key may have been reused. Keep the protected interval. Resume only when
 durable writer progress, old-writer exclusion and the source resume position
-prove that replay cannot repeat the move against another document. A lookup by
-old or new value alone is insufficient. Preserve the evidence for reconciliation.
+prove that replay cannot repeat the move against another document. Finding
+the new key may identify an unrelated document. Zero modifications may mean
+that the old document was already moved or that it was never found. Reconcile
+the original document identity, source range and confirmed writes together.
 Clearing state cannot resolve an uncertain write.
 
 If continuation cannot be established, use a separate Pipeline and an empty,
@@ -161,7 +165,7 @@ The current assembly uses only part of the accepted surface:
 | `source.options`, table `filter`, `pk`, and table `options` | Accepted but ignored by the current capture translation. Only the selected table name is carried. |
 | Transform `options` and `experimental` | Accepted but ignored by the current stateless transform binding. |
 | `serve.sync.source`, `write_mode`, `ddl` | Used by sink assembly. |
-| `serve.sync.rename` and `options` | Resolve rename before selecting the match key. Verify connector-specific behavior independently. |
+| `serve.sync.rename`, `match_fields`, `match_fields_by_table` | Apply the exact final-table override, then the default, then the inferred key. Verify connector constraints independently. |
 | View storage/schema and serve query/push options | Accepted but no runtime surface consumes them. |
 
 Do not convert an ignored field into a run claim. Preserve it as authored intent

@@ -1,0 +1,28 @@
+version: tapstate/v1
+kind: pipeline
+id: match_renamed_tables
+source: src_commerce
+settings:
+  read_mode: snapshot_and_cdc
+transforms:
+  - id: numbered
+    type: map
+    from: orders
+    fields:
+      order_no: $id
+serve:
+  from: [numbered, customers]
+  sync:
+    - id: live
+      source: tgt_documents
+      rename:
+        prefix: live_
+      match_fields: [id]
+      match_fields_by_table:
+        live_orders: [order_no]
+    - id: archive
+      source: tgt_documents
+      rename:
+        prefix: archive_
+      match_fields_by_table:
+        archive_customers: [id]

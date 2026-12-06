@@ -1,0 +1,34 @@
+version: tapstate/v1
+kind: pipeline
+id: match_nested_orders
+source: src_commerce
+settings:
+  read_mode: snapshot_and_cdc
+transforms:
+  - id: assembled
+    type: nest
+    from:
+      parent: orders
+      child: order_items
+    root:
+      from: parent
+      key: [id]
+      trackKeyChanges: true
+      embed:
+        - from: child
+          on: { order_id: id }
+          as: array
+          path: items
+          key: [item_id]
+          trackKeyChanges: true
+  - id: numbered
+    type: map
+    from: assembled
+    fields:
+      order_no: $id
+serve:
+  from: numbered
+  sync:
+    - source: tgt_documents
+      write_mode: upsert
+      match_fields: [order_no]

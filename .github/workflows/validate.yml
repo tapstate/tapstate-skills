@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LC_ALL: C.UTF-8
-      TAPSTATE_COMMIT: a03aa7265be765b9a48dd2464e2e987f24ada60e
-      TAPSTATE_CLI_VERSION: 0.5.0
-      TAPSTATE_CLI_LINUX_X64_SHA256: 63bbf06f0087a69e8d148f371fd7bce2ce39d2e06c7e8a12330638471370166c
-      TAPSTATE_SCHEMA_SHA256: 9a33ccb0db2900f78d5aa2b8674cf8d9a327a66da84b45a4393e9c85421036b9
+      TAPSTATE_COMMIT: 89e993c2978a46dea6bba7b7610cc4f5b8eff963
+      TAPSTATE_CLI_VERSION: 0.9.0
+      TAPSTATE_CLI_LINUX_X64_SHA256: 8df4235f64345f6d769696f998489d51c33105993b62b7b7a01ba3387a8731cf
+      TAPSTATE_SCHEMA_SHA256: 7809b65ec7f8e3c0ad04608bd9f40dc995df7794f4b5d00b7f2082ff49adc6e3
       # Pinned separately from TAPSTATE_COMMIT above, and that is not an oversight. That pin carries
       # the DSL schema and the CLI; the two files below are a character check. Moving one pin to
       # reach the other's artifact would force this repository to adopt every schema change in
@@ -366,9 +366,11 @@ jobs:
             java -jar "$cli" validate "$example"
           done < <(find skills/dsl-authoring/assets/examples -mindepth 1 -maxdepth 1 -type d -print | sort)
 
-      # Keep the independently published artifact pin honest as well. v0.5.0 predates flat embeds,
-      # so it validates the two compatibility examples; runtime-support.md says why the flat example
-      # requires the source pin until a later release exists.
+      - name: Verify canonical match fields and typed model diagnostics
+        run: java -ea -cp ".upstream/tapstate/cli/target/cli-${TAPSTATE_CLI_VERSION}.jar" .github/scripts/MatchExamples.java
+
+      # Release 0.9.0 supports flat embeds but predates explicit target matching.
+      # The source build has the same version string. Check both artifacts independently.
       - name: Validate compatibility examples with the pinned released CLI
         shell: bash
         run: |
@@ -386,7 +388,13 @@ jobs:
           cli="$(find "$stage" -type f -path '*/bin/tapstate' -print -quit)"
           [[ -n "$cli" && -x "$cli" ]]
           [[ "$($cli --version)" == "tapstate ${TAPSTATE_CLI_VERSION}" ]]
-          while IFS= read -r example; do
-            "$cli" validate "$example"
-          done < <(find skills/dsl-authoring/assets/examples -mindepth 1 -maxdepth 1 -type d \
-            ! -name nested-document -print | sort)
+          examples=skills/dsl-authoring/assets/examples
+          for name in straight-cdc filter-and-map nested-document; do
+            "$cli" validate "$examples/$name"
+          done
+          if "$cli" validate "$examples/match-filtered-orders" > "$stage/diagnostic" 2>&1; then
+            echo "::error::Recheck the published CLI compatibility boundary."
+            exit 1
+          fi
+          grep -F 'TS0010002' "$stage/diagnostic"
+          grep -F 'match_fields' "$stage/diagnostic"

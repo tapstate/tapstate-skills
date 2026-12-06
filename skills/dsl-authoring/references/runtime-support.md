@@ -1,12 +1,12 @@
 # Current Preview Runtime Support
 
 This matrix is pinned to Tapstate commit
-`a03aa7265be765b9a48dd2464e2e987f24ada60e`. The generated schema describes the
+`89e993c2978a46dea6bba7b7610cc4f5b8eff963`. The generated schema describes the
 complete `tapstate/v1` grammar; this file describes the narrower runtime wired at
 that commit. Update both this matrix and the repository upstream lock when the
 baseline changes.
 
-Offline validation and runtime execution are independent claims. All three
+Offline validation and runtime execution are independent claims. All six
 bundled examples pass offline validation, but none is runnable until MCP or
 another trusted live source supplies the connector-specific `source.config`
 members.
@@ -80,35 +80,71 @@ Its `reason` decides the next step, and the two differ:
 
 | Surface | Grammar and offline validation | Current preview runtime |
 |---|---|---|
-| Read Source | All source modes, literal/object/regex table selectors, and multiple tables are authorable. | The runtime path expects one read Source selecting exactly one non-regex table. Literal and object-form names reach capture; omitted, multiple, and regex tables fail during assembly. |
+| Read Source | All source modes, literal/object/regex table selectors, and multiple tables are authorable. | Single and multiple table selections feed sync targets. Verify the selected streams against the discovered source catalog. |
 | Target Source | A source may omit mode and tables when used only as a connection supplier. | Supported by inline sync; connector and config are used to open the sink. |
-| Source references | Table, step, source-qualified table, and regex references validate. | The linear builder resolves simple literal table or step names. Qualified and regex `from` references are not carried. |
-| Inline filter | CEL boolean expressions validate. | Supported. Row events are filtered; DDL bypasses. |
-| Inline map | Rename, drop, literal, and `=CEL` rules validate. | Supported over `after`; deletes and DDL bypass. Unlisted fields pass through. |
-| Inline JavaScript | Script bodies validate structurally. | Supported by the stateless transform adapter. |
+| Source references | Table, step, source-qualified table, and regex references validate. | Check final stream bindings after resolving table selection, step ids and source qualification. |
+| Inline filter | CEL boolean expressions validate. | Explicit-key CDC checks old and new membership. DDL bypasses row predicates. |
+| Inline map | Rename, drop, literal, and `=CEL` rules validate. | Explicit-key CDC uses proven old and new projections. Renames carry key provenance when the entire key survives. |
+| Inline JavaScript | Script bodies validate structurally. | Runtime execution and static model inference are separate. Conditional, unknown or repeated outputs can prevent key proof. |
 | Inline union | Multi-input list wiring validates. | Supported as a single-lane passthrough fan-in. |
 | Inline nest | Alias wiring and recursive array, object, and pathless flat children validate. | Supported. Flat accepts one-to-one and many-to-one; a live one-to-many match stops with `nest.flat-cardinality-violation`. Known model collisions are refused before start and actual-row collisions stop with `nest.flat-field-conflict`. |
-| Inline join | Alias wiring, engine, and SQL validate. | Rejected by the linear DAG builder as a stateful transform. |
-| Transform `use` | Reusable transform definitions and use sites validate. | Unresolved use steps are rejected; no definition-resolution phase is wired. |
-| Inline `serve.sync` | Sync elements, modes, DDL, rename, and options validate. | Supported as sink vertices. Multiple sync elements fan out from the same upstream. |
-| Serve `use` | Reusable serve definitions and use sites validate. | Rejected; no definition-resolution phase is wired. |
+| Inline join | Alias wiring, engine, and SQL validate. | The server compiles supported joins against discovered inputs. Check the compiled output identity before using it for matching. |
+| Transform `use` | Reusable transform definitions and use sites validate. | Check the resolved definition and field provenance at each use site. |
+| Inline `serve.sync` | Sync elements, modes, DDL, rename, and options validate. | Supports fan-out. Explicit upsert keys require model and destination checks. See the matching section below. |
+| Serve `use` | Reusable serve definitions and use sites validate. | Verify the resolved sync elements and table names for each use site. |
 | `serve.query` | REST, GraphQL, and MCP query declarations validate. | Not executed by the DAG builder. |
 | `serve.push` | Push source, topic, format, and options validate. | Not executed by the DAG builder. |
-| Inline or reusable view | View wiring, tiered storage, and schema policy validate. | Not materialized or queried by the current data plane. Reusable view resolution is therefore also unavailable. |
+| Inline or reusable view | View wiring, tiered storage, and schema policy validate. | Verify the resolved view target and store on the connected server before claiming availability. |
 
-The `straight-cdc` and `filter-and-map` examples use the grammar-valid reusable
-Source shape with Pipeline-level table selection. The pinned preview runtime may
-still reject an open Source table universe; report that runtime limitation rather
-than adding a Source allowlist that the user did not request. The
-`nested-document` example combines an array child with a many-to-one flat child
-and is executable by the pinned source runtime once connector config,
-discovery, target support, and online validation have succeeded.
+The published 0.9.0 Linux CLI validates `straight-cdc`, `filter-and-map` and
+`nested-document`. The three `match-*` examples require the source commit
+above. Both builds report 0.9.0. The published binary reports `TS0010002` for
+`match_fields`. Preserve the requested selection and validate with a compatible
+build before applying. Check server support independently.
 
-The independently pinned released CLI is v0.5.0 and predates flat embeds. It
-continues to validate the compatibility examples, while CI builds the exact
-Tapstate source commit above to validate all examples. An installed v0.5.0 CLI
-will reject `as: flat`; use a build containing the pinned commit or a later
-release. Do not reinterpret that version mismatch as an error in the workspace.
+## Matching and recovery
+
+A change to a key value during CDC differs from changing which columns identify
+a row. For a supported Atlas move, the writer uses the old key to update one
+document in place and retains its original `_id`. Require confirmation of
+exactly one modification. Stop for missing old values, an unmatched old key,
+a conflicting new key or another unique-index conflict. Inspect the source
+images, target constraints and affected documents before retrying.
+
+Nest can combine several changes into one document. Compare the new output
+with the last emitted key per root and destination. A delete needs that saved
+key even when no new document exists. Keep this history with its source
+positions across restart and writer handover. A child event alone cannot
+reconstruct the previous assembled output. Check runtime support for the
+specific transition before relying on it.
+
+For a previously started task, including first use, replacement or removal
+of an explicit key, follow these checks before retaining a cursor.
+
+1. Stop and settle the old execution. Drain pending writes, fence old writers
+   and exclude competing writes. Preserve checkpoints, history, target records
+   and unresolved move intervals.
+2. Require a verified common cutoff across source logs, state and targets on
+   every affected table. Check source retention and resumability, the old and
+   new keys, and all relevant unique constraints. Initialize missing Nest
+   history only from verified output at that cutoff. An interrupted scan
+   requires revalidation before activation of the entire set.
+3. Keep all affected tables stopped until the runtime can verify and activate
+   the complete change. The pinned candidate does not provide general
+   retained-cursor activation. A successful offline check cannot authorize it.
+
+After a lost acknowledgement, the write may already have committed and the
+old key may have been reused. Keep the protected interval. Resume only when
+durable writer progress, old-writer exclusion and the source resume position
+prove that replay cannot repeat the move against another document. A lookup by
+old or new value alone is insufficient. Preserve the evidence for reconciliation.
+Clearing state cannot resolve an uncertain write.
+
+If continuation cannot be established, use a separate Pipeline and an empty,
+independent target. Run a full load, catch up with CDC, compare the data and
+switch consumers only after verification. Keep the original target and
+intervals for reconciliation. Reusing an append target can leave old rows or
+duplicates. Rebuilt documents can receive different `_id` values.
 
 ## Settings and options
 
@@ -125,7 +161,7 @@ The current assembly uses only part of the accepted surface:
 | `source.options`, table `filter`, `pk`, and table `options` | Accepted but ignored by the current capture translation. Only the selected table name is carried. |
 | Transform `options` and `experimental` | Accepted but ignored by the current stateless transform binding. |
 | `serve.sync.source`, `write_mode`, `ddl` | Used by sink assembly. |
-| `serve.sync.rename` and `options` | Accepted but ignored by the current sink binding. |
+| `serve.sync.rename` and `options` | Resolve rename before selecting the match key. Verify connector-specific behavior independently. |
 | View storage/schema and serve query/push options | Accepted but no runtime surface consumes them. |
 
 Do not convert an ignored field into a run claim. Preserve it as authored intent

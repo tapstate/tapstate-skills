@@ -1,0 +1,22 @@
+version: tapstate/v1
+kind: pipeline
+id: match_filtered_orders
+source: src_commerce
+settings:
+  read_mode: snapshot_and_cdc
+transforms:
+  - id: visible
+    type: filter
+    from: orders
+    expr: "after.status == 'visible'"
+  - id: numbered
+    type: map
+    from: visible
+    fields:
+      order_no: $external_id
+serve:
+  from: numbered
+  sync:
+    - source: tgt_documents
+      write_mode: upsert
+      match_fields: [tenant_id, order_no]

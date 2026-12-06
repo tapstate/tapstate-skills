@@ -124,13 +124,32 @@ to avoid the current numeric overload limitation.
 
 Model parent and child streams as aliases in `from`, select the parent with
 `root.from`, and make each `embed.on` mapping point from child fields to parent
-fields. Use `arrayKey` for stable array element identity. Use `as: flat`
+fields. Set `key` on the child. New arrays inherit that identity by default.
+Preserve an existing explicit `arrayKey` when editing. Use `as: flat`
 without `path` or `arrayKey` when one child row should contribute fields
 directly to the parent. Flat accepts one-to-one and many-to-one relationships,
 refuses one-to-many at runtime, and never resolves field collisions by
 declaration order. Map child fields to disjoint public names before Nest and
 drop internal join/key names after it. The `nested-document` asset combines an
 array child with a many-to-one flat child.
+
+### Destination matching
+
+Start with a config-free example under `assets/examples/` and confirm its
+assumptions against the user's discovered model before use.
+
+- `match-filtered-orders` selects visible orders. It assumes a complete
+  non-null unique key on `(tenant_id, external_id)`. Map renames the second
+  field to `order_no`. Keep both fields in that order so two tenants can use
+  the same number.
+- `match-renamed-tables` assumes an `id` key on each input. The Map consumes
+  `orders.id`. The live target uses `order_no` on `live_orders` and its
+  default `id` on `live_customers`. The archive target overrides
+  `archive_customers` and infers the key for `archive_orders`.
+- `match-nested-orders` joins each item to its order by `order_id`, identifies
+  the child by `item_id`, and matches the finished document by the renamed
+  root key `order_no`. Compare the preserved explicit array identity in
+  `nested-document`.
 
 ### Reusable logic
 

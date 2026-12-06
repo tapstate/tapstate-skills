@@ -94,7 +94,14 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-It also records a second, independent Tapstate pin for the character check this
+Plugin 1.1.0 adds destination matching examples. Use the native plugin refresh
+commands above to update an existing installation. The published 0.9.0 CLI
+validates the three compatibility examples. The three `match-*` examples
+require the source build pinned in `upstream.lock` or a release that includes
+the feature. Both tested CLIs print 0.9.0. Verify provenance before editing an
+existing Pipeline or interpreting an unknown-field diagnostic.
+
+The lock also records a second, independent Tapstate pin for the character check this
 repository runs over its own tracked files and commit messages: that check and
 the list of characters English typesetting here may use are both vendored
 byte-for-byte from Tapstate, so one rule is spelled once rather than once per

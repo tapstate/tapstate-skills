@@ -55,8 +55,8 @@ new contract.
    placed in the correct kind directory without an extra skeleton-and-rewrite
    cycle. Preserve existing names and IDs unless the requested change requires a
    migration, and update every affected reference together.
-   For upsert matching, resolve final table and field names, then check the
-   ordered key against each output model using `references/pipeline-semantics.md`.
+   For upserts, resolve `match_fields_by_table` and `match_fields` against final
+   names. Check each ordered key using `references/pipeline-semantics.md`.
    Preserve explicit selections on older CLIs. Before changing a running or
    previously started Pipeline, read the recovery section in
    `references/runtime-support.md`.

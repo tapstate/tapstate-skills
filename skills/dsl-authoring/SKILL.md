@@ -55,6 +55,11 @@ new contract.
    placed in the correct kind directory without an extra skeleton-and-rewrite
    cycle. Preserve existing names and IDs unless the requested change requires a
    migration, and update every affected reference together.
+   For upsert matching, resolve final table and field names, then check the
+   ordered key against each output model using `references/pipeline-semantics.md`.
+   Preserve explicit selections on older CLIs. Before changing a running or
+   previously started Pipeline, read the recovery section in
+   `references/runtime-support.md`.
 6. Run `tapstate validate <workspace-path>` after writing. Repair errors from the
    coded CLI output, rerun validation, and report the exact remaining codes and
    locations if validation still fails. If the CLI is unavailable, state that

@@ -1,7 +1,7 @@
 # Current Preview Runtime Support
 
 This matrix is pinned to Tapstate commit
-`6f23752b2ad9cb794a5d949ee890bb42104ae2ec`. The generated schema describes the
+`11259706a4813ee2d86318472b84967c19571015`. The generated schema describes the
 complete `tapstate/v1` grammar; this file describes the narrower runtime wired at
 that commit. Update both this matrix and the repository upstream lock when the
 baseline changes.

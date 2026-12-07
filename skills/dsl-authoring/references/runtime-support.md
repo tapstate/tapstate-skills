@@ -1,7 +1,7 @@
 # Current Preview Runtime Support
 
 This matrix is pinned to Tapstate commit
-`89e993c2978a46dea6bba7b7610cc4f5b8eff963`. The generated schema describes the
+`6f23752b2ad9cb794a5d949ee890bb42104ae2ec`. The generated schema describes the
 complete `tapstate/v1` grammar; this file describes the narrower runtime wired at
 that commit. Update both this matrix and the repository upstream lock when the
 baseline changes.
@@ -131,9 +131,24 @@ of an explicit key, follow these checks before retaining a cursor.
    new keys, and all relevant unique constraints. Initialize missing Nest
    history only from verified output at that cutoff. An interrupted scan
    requires revalidation before activation of the entire set.
-3. Keep all affected tables stopped until the runtime can verify and activate
-   the complete change. The pinned candidate does not provide general
-   retained-cursor activation. A successful offline check cannot authorize it.
+3. Publish the new selection and start with the saved state. The pinned
+   build checks MySQL inputs and the Atlas connector's target records
+   together, including mixed private and shared capture. Each private reader must
+   report a heartbeat or change with a position. Verify that every target
+   catches up with updates and deletes from the stopped interval.
+
+If startup refuses the change, keep the state and inspect the reported code.
+
+- `TS0350014` names a private reader that timed out before the switch.
+  The previous selection and positions remain in effect. Check connectivity
+  and log coverage. Retry when the source is active, or restore the previous
+  settings to continue under the original keys.
+- `TS0480050` identifies a target whose selection could not be verified.
+  Check its final table name, any table override, upstream field mappings
+  and the document for each stable identity. Repair the mismatch at the
+  saved position or restore the original configuration before restarting.
+- `TS0480043` means a previous key change still needs reconciliation.
+  Resolve it before changing the selection or moving a source position.
 
 After a lost acknowledgement, the write may already have committed and the
 old key may have been reused. Keep the protected interval. Resume only when

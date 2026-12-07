@@ -94,7 +94,7 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-Plugin 1.1.3 includes destination matching examples and recovery instructions
+Plugin 1.1.4 includes destination matching examples and recovery instructions
 for changing match fields on stopped pipelines. Use the native plugin refresh
 commands above to update an existing installation. The published 0.9.0 CLI
 validates the three compatibility examples. The three `match-*` examples

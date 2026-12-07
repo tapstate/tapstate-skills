@@ -152,10 +152,10 @@ the sync element after all transforms. Each `embed`:
 
 Flat supports one-to-one children and many-to-one shared referenced rows. Several flat siblings may
 merge into one parent when their output fields are disjoint. A second live row under one parent is a
-one-to-many relationship and stops with `nest.flat-cardinality-violation`; use `array` for that shape.
+one-to-many relationship and stops with `TS0490014`; use `array` for that shape.
 Fields may not overlap the parent, another flat child, or an object/array path. Discovered models catch
 known conflicts before start and actual rows catch dynamic or model-less conflicts at runtime with
-`nest.flat-field-conflict`. Rename or drop fields in an upstream map, retaining any join/key fields until
+`TS0490005`. Rename or drop fields in an upstream map, retaining any join/key fields until
 after Nest has used them.
 
 `primary_key`, `order: main_first|sub_first`, capacity settings, and key-tracking switches provide

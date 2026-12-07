@@ -87,10 +87,10 @@ Its `reason` decides the next step, and the two differ:
 | Inline map | Rename, drop, literal, and `=CEL` rules validate. | Explicit-key CDC uses proven old and new projections. Renames carry key provenance when the entire key survives. |
 | Inline JavaScript | Script bodies validate structurally. | Runtime execution and static model inference are separate. Conditional, unknown or repeated outputs can prevent key proof. |
 | Inline union | Multi-input list wiring validates. | Supported as a single-lane passthrough fan-in. |
-| Inline nest | Alias wiring and recursive array, object, and pathless flat children validate. | Supported. Flat accepts one-to-one and many-to-one; a live one-to-many match stops with `nest.flat-cardinality-violation`. Known model collisions are refused before start and actual-row collisions stop with `nest.flat-field-conflict`. |
+| Inline nest | Alias wiring and recursive array, object, and pathless flat children validate. | Supported. Flat accepts one-to-one and many-to-one; a live one-to-many match stops with `TS0490014`. Known model collisions are refused before start and actual-row collisions stop with `TS0490005`. |
 | Inline join | Alias wiring, engine, and SQL validate. | The server compiles supported joins against discovered inputs. Check the compiled output identity before using it for matching. |
 | Transform `use` | Reusable transform definitions and use sites validate. | Check the resolved definition and field provenance at each use site. |
-| Inline `serve.sync` | Sync elements, modes, DDL, rename, and options validate. | Supports fan-out. Explicit upsert keys require model and destination checks. See the matching section below. |
+| Inline `serve.sync` | Sync elements, modes, DDL, `on_full_load`, `execution`, rename, and match fields validate (`serve.sync` has no `options` member). | Supports fan-out. Explicit upsert keys require model and destination checks. See the matching section below. |
 | Serve `use` | Reusable serve definitions and use sites validate. | Verify the resolved sync elements and table names for each use site. |
 | `serve.query` | REST, GraphQL, and MCP query declarations validate. | Not executed by the DAG builder. |
 | `serve.push` | Push source, topic, format, and options validate. | Not executed by the DAG builder. |
@@ -159,6 +159,14 @@ that the old document was already moved or that it was never found. Reconcile
 the original document identity, source range and confirmed writes together.
 Clearing state cannot resolve an uncertain write.
 
+Clearing state on a pipeline that has used explicit `match_fields` or
+`match_fields_by_table` enforces full replacement before restart: `read_mode`
+cannot be `cdc_only`, and every `serve.sync` target must set
+`on_full_load: clear`; otherwise startup refuses with `TS0480050`. That
+requirement persists across repeated state resets even if explicit match fields
+are removed before restarting, until every sync target completes full
+replacement.
+
 If continuation cannot be established, use a separate Pipeline and an empty,
 independent target. Run a full load, catch up with CDC, compare the data and
 switch consumers only after verification. Keep the original target and
@@ -179,7 +187,7 @@ The current assembly uses only part of the accepted surface:
 | `source.srs.schema_evolution`, `queryable` | Accepted but ignored by the current execution path. |
 | `source.options`, table `filter`, `pk`, and table `options` | Accepted but ignored by the current capture translation. Only the selected table name is carried. |
 | Transform `options` and `experimental` | Accepted but ignored by the current stateless transform binding. |
-| `serve.sync.source`, `write_mode`, `ddl` | Used by sink assembly. |
+| `serve.sync.source`, `write_mode`, `ddl`, `on_full_load`, `execution` | Used by sink assembly (`serve.sync` has no `options` member in `tapstate/v1`). |
 | `serve.sync.rename`, `match_fields`, `match_fields_by_table` | Apply the exact final-table override, then the default, then the inferred key. Verify connector constraints independently. |
 | View storage/schema and serve query/push options | Accepted but no runtime surface consumes them. |
 

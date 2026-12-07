@@ -19,16 +19,11 @@ transforms:
           on: { order_id: id }
           as: array
           path: items
-          key: [item_id]
+          key: [order_id, line_no]
           trackKeyChanges: true
-  - id: numbered
-    type: map
-    from: assembled
-    fields:
-      order_no: $id
 serve:
-  from: numbered
+  from: assembled
   sync:
     - source: tgt_documents
       write_mode: upsert
-      match_fields: [order_no]
+      match_fields: [tenant_id, order_no]

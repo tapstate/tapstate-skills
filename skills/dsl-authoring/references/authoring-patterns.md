@@ -146,9 +146,12 @@ assumptions against the user's discovered model before use.
   `orders.id`. The live target uses `order_no` on `live_orders` and its
   default `id` on `live_customers`. The archive target overrides
   `archive_customers` and infers the key for `archive_orders`.
-- `match-nested-orders` joins each item to its order by `order_id`, identifies
-  the child by `item_id`, and matches the finished document by the renamed
-  root key `order_no`. Compare the preserved explicit array identity in
+- `match-nested-orders` joins each item to its order by `order_id` against
+  `root.key: [id]`, identifies each child row by the composite key
+  `[order_id, line_no]` while omitting `arrayKey`, and matches the finished
+  document by a distinct composite business key `[tenant_id, order_no]`
+  (assuming `orders` has a complete non-null unique key on `(tenant_id,
+  order_no)`). Compare the preserved explicit array identity in
   `nested-document`.
 
 ### Reusable logic

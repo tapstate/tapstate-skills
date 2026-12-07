@@ -321,7 +321,8 @@ jobs:
           grep -qE '^[[:space:]]+display_name:[[:space:]]+"=' "$mapped"
           grep -qE '^[[:space:]]+region:[[:space:]]+"=' "$mapped"
           grep -qF '| Inline nest |' "$runtime"
-          grep -qF '`nest.flat-cardinality-violation`' "$runtime"
+          grep -qF '`TS0490014`' "$runtime"
+          grep -qF '`TS0490005`' "$runtime"
           grep -qF 'as: flat' skills/dsl-authoring/assets/examples/nested-document/pipeline.tap.yml
 
       - name: Check out pinned Tapstate source

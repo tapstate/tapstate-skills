@@ -1,6 +1,6 @@
 {
   "name": "tapstate-skills",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Tapstate Agent Skills for getting started, authoring resources, and verifying CLI authentication compatibility.",
   "author": {
     "name": "Tapstate",

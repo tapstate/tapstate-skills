@@ -183,6 +183,7 @@ class MatchExamples {
             assert evidence != null && evidence.presence() == NodeModelEvidence.Presence.REQUIRED
                     && evidence.nullability() == NodeModelEvidence.Nullability.NON_NULL : field;
         }
+        MatchFieldsRules.validateOutput("target", "orders", target.matchFields(), output);
         MatchFieldsRules.validateOutput("target", "orders", List.of("id"), output);
         reject("target.orders.match_fields", () ->
                 MatchFieldsRules.validateOutput("target", "orders", List.of("order_id", "line_no"), output));
@@ -190,8 +191,6 @@ class MatchExamples {
                 MatchFieldsRules.validateOutput("target", "orders", List.of("order_no"), output));
         reject("target.orders.match_fields", () ->
                 MatchFieldsRules.validateOutput("target", "orders", target.matchFields().reversed(), output));
-        // Secondary proven unique root keys alongside root.key are validated here once
-        // TAPSTATE_COMMIT advances to a build whose Nest model evidence retains all proven root keys.
     }
 
     private static void reject(String path, Runnable action) {

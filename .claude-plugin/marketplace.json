@@ -9,7 +9,7 @@
     {
       "name": "tapstate-skills",
       "description": "Installs Tapstate Agent Skills, including a guided getting-started tour, DSL authoring, and CLI authentication compatibility verification.",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "category": "development",
       "source": "./",
       "homepage": "https://github.com/tapstate/tapstate-skills"

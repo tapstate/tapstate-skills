@@ -1,4 +1,4 @@
-tapstate_commit=11259706a4813ee2d86318472b84967c19571015
+tapstate_commit=62f4db404ddd74919f85898c5054ccf7fc77109d
 dsl_version=tapstate/v1
 schema_sha256=7809b65ec7f8e3c0ad04608bd9f40dc995df7794f4b5d00b7f2082ff49adc6e3
 cli_version=0.9.0

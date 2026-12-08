@@ -136,42 +136,88 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ ! -e .mcp.json ]]
           [[ -f skills/dsl-authoring/SKILL.md ]]
           [[ -f skills/dsl-authoring/agents/openai.yaml ]]
           [[ -f skills/dsl-authoring/references/tapstate-v1.schema.json ]]
           [[ -d skills/dsl-authoring/assets/examples ]]
           find skills/dsl-authoring/assets/examples \
             -type f -name '*.tap.yml' -print -quit | grep -q .
+          [[ -f plugins/tapstate-cloud/.mcp.json ]]
+          [[ -f plugins/tapstate-cloud/.codex-plugin/plugin.json ]]
+          [[ -f plugins/tapstate-cloud/.claude-plugin/plugin.json ]]
+          [[ -f plugins/tapstate-cloud/skills/tapstate-cloud/SKILL.md ]]
+          [[ ! -f plugins/tapstate-cloud/skills/tapstate-cloud/README.md ]]
 
       - name: Verify plugin marketplace metadata
         shell: bash
         run: |
           set -euo pipefail
           ruby -rjson -e '
+            semver = /\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\z/
+
             claude_path = ".claude-plugin/marketplace.json"
             claude_marketplace = JSON.parse(File.read(claude_path))
             abort("#{claude_path}: expected marketplace name") unless claude_marketplace["name"] == "tapstate-skills"
-            claude_plugin = claude_marketplace.fetch("plugins").find { |candidate| candidate["name"] == "tapstate-skills" }
+            claude_plugins = claude_marketplace.fetch("plugins")
+
+            claude_plugin = claude_plugins.find { |candidate| candidate["name"] == "tapstate-skills" }
             abort("#{claude_path}: missing tapstate-skills plugin") unless claude_plugin
-            abort("#{claude_path}: plugin source must be repository root") unless claude_plugin["source"] == "./"
+            abort("#{claude_path}: tapstate-skills source must be repository root") unless claude_plugin["source"] == "./"
             version = claude_plugin["version"]
-            abort("#{claude_path}: plugin version must omit build metadata") unless version.is_a?(String) && version.match?(/\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\z/)
+            abort("#{claude_path}: tapstate-skills version must omit build metadata") unless version.is_a?(String) && version.match?(semver)
+
+            claude_cloud = claude_plugins.find { |candidate| candidate["name"] == "tapstate-cloud" }
+            abort("#{claude_path}: missing tapstate-cloud plugin") unless claude_cloud
+            abort("#{claude_path}: tapstate-cloud source must be ./plugins/tapstate-cloud") unless claude_cloud["source"] == "./plugins/tapstate-cloud"
+            abort("#{claude_path}: tapstate-cloud homepage must be https://cloud.tapstate.com") unless claude_cloud["homepage"] == "https://cloud.tapstate.com"
+            cloud_version = claude_cloud["version"]
+            abort("#{claude_path}: tapstate-cloud version must omit build metadata") unless cloud_version.is_a?(String) && cloud_version.match?(semver)
 
             codex_path = ".agents/plugins/marketplace.json"
             codex_marketplace = JSON.parse(File.read(codex_path))
             abort("#{codex_path}: expected marketplace name") unless codex_marketplace["name"] == "tapstate-skills"
-            codex_plugin = codex_marketplace.fetch("plugins").find { |candidate| candidate["name"] == "tapstate-skills" }
+            codex_plugins = codex_marketplace.fetch("plugins")
+
+            codex_plugin = codex_plugins.find { |candidate| candidate["name"] == "tapstate-skills" }
             abort("#{codex_path}: missing tapstate-skills plugin") unless codex_plugin
             expected_source = { "source" => "local", "path" => "./" }
-            abort("#{codex_path}: plugin source must be repository root") unless codex_plugin["source"] == expected_source
-            abort("#{codex_path}: plugin installation policy must be AVAILABLE") unless codex_plugin.dig("policy", "installation") == "AVAILABLE"
-            abort("#{codex_path}: plugin authentication policy must be ON_INSTALL") unless codex_plugin.dig("policy", "authentication") == "ON_INSTALL"
+            abort("#{codex_path}: tapstate-skills source must be repository root") unless codex_plugin["source"] == expected_source
+            abort("#{codex_path}: tapstate-skills installation policy must be AVAILABLE") unless codex_plugin.dig("policy", "installation") == "AVAILABLE"
+            abort("#{codex_path}: tapstate-skills authentication policy must be ON_INSTALL") unless codex_plugin.dig("policy", "authentication") == "ON_INSTALL"
+
+            codex_cloud = codex_plugins.find { |candidate| candidate["name"] == "tapstate-cloud" }
+            abort("#{codex_path}: missing tapstate-cloud plugin") unless codex_cloud
+            expected_cloud_source = { "source" => "local", "path" => "./plugins/tapstate-cloud" }
+            abort("#{codex_path}: tapstate-cloud source must be ./plugins/tapstate-cloud") unless codex_cloud["source"] == expected_cloud_source
+            abort("#{codex_path}: tapstate-cloud installation policy must be AVAILABLE") unless codex_cloud.dig("policy", "installation") == "AVAILABLE"
+            abort("#{codex_path}: tapstate-cloud authentication policy must be ON_INSTALL") unless codex_cloud.dig("policy", "authentication") == "ON_INSTALL"
 
             manifest_path = ".codex-plugin/plugin.json"
             manifest = JSON.parse(File.read(manifest_path))
             abort("#{manifest_path}: expected plugin name") unless manifest["name"] == "tapstate-skills"
             abort("#{manifest_path}: version must match marketplace") unless manifest["version"] == version
             abort("#{manifest_path}: skills must resolve from the plugin root") unless manifest["skills"] == "./skills/"
+            abort("#{manifest_path}: root tapstate-skills plugin must not attach mcpServers") if manifest.key?("mcpServers")
+
+            cloud_codex_path = "plugins/tapstate-cloud/.codex-plugin/plugin.json"
+            cloud_codex = JSON.parse(File.read(cloud_codex_path))
+            abort("#{cloud_codex_path}: expected plugin name") unless cloud_codex["name"] == "tapstate-cloud"
+            abort("#{cloud_codex_path}: version must match marketplace") unless cloud_codex["version"] == cloud_version
+            abort("#{cloud_codex_path}: skills must resolve from the plugin root") unless cloud_codex["skills"] == "./skills/"
+            abort("#{cloud_codex_path}: mcpServers must point to ./.mcp.json") unless cloud_codex["mcpServers"] == "./.mcp.json"
+
+            cloud_claude_path = "plugins/tapstate-cloud/.claude-plugin/plugin.json"
+            cloud_claude = JSON.parse(File.read(cloud_claude_path))
+            abort("#{cloud_claude_path}: expected plugin name") unless cloud_claude["name"] == "tapstate-cloud"
+            abort("#{cloud_claude_path}: version must match marketplace") unless cloud_claude["version"] == cloud_version
+
+            cloud_mcp_path = "plugins/tapstate-cloud/.mcp.json"
+            cloud_mcp = JSON.parse(File.read(cloud_mcp_path))
+            tapstate_server = cloud_mcp.dig("mcpServers", "tapstate")
+            abort("#{cloud_mcp_path}: missing mcpServers.tapstate entry") unless tapstate_server.is_a?(Hash)
+            abort("#{cloud_mcp_path}: expected type http") unless tapstate_server["type"] == "http"
+            abort("#{cloud_mcp_path}: expected https://cloud.tapstate.com/mcp") unless tapstate_server["url"] == "https://cloud.tapstate.com/mcp"
           '
 
       - name: Verify workspace path boundary
@@ -220,16 +266,21 @@ jobs:
           else
             exit 0
           fi
-          if [[ -z "$(git diff --name-only "$base"..HEAD -- skills .agents/plugins .codex-plugin)" ]]; then
-            exit 0
-          fi
           manifest=.claude-plugin/marketplace.json
           if ! git cat-file -e "$base:$manifest" 2>/dev/null; then
             exit 0
           fi
-          previous="$(git show "$base:$manifest" | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-skills" }.fetch("version")')"
-          current="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-skills" }.fetch("version")' "$manifest")"
-          ruby -rrubygems -e 'abort("marketplace plugin version must increase when Skills change") unless Gem::Version.new(ARGV.fetch(1)) > Gem::Version.new(ARGV.fetch(0))' "$previous" "$current"
+          if [[ -n "$(git diff --name-only "$base"..HEAD -- skills .agents/plugins .codex-plugin)" ]]; then
+            previous="$(git show "$base:$manifest" | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-skills" }.fetch("version")')"
+            current="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-skills" }.fetch("version")' "$manifest")"
+            ruby -rrubygems -e 'abort("tapstate-skills marketplace plugin version must increase when Skills change") unless Gem::Version.new(ARGV.fetch(1)) > Gem::Version.new(ARGV.fetch(0))' "$previous" "$current"
+          fi
+          if [[ -n "$(git diff --name-only "$base"..HEAD -- plugins/tapstate-cloud)" ]] \
+            && git cat-file -e "$base:plugins/tapstate-cloud/.claude-plugin/plugin.json" 2>/dev/null; then
+            previous_cloud="$(git show "$base:$manifest" | ruby -rjson -e 'puts JSON.parse(STDIN.read).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-cloud" }.fetch("version")')"
+            current_cloud="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("plugins").find { |plugin| plugin["name"] == "tapstate-cloud" }.fetch("version")' "$manifest")"
+            ruby -rrubygems -e 'abort("tapstate-cloud marketplace plugin version must increase when plugins/tapstate-cloud changes") unless Gem::Version.new(ARGV.fetch(1)) > Gem::Version.new(ARGV.fetch(0))' "$previous_cloud" "$current_cloud"
+          fi
 
       - name: Verify local Markdown links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0

@@ -1,0 +1,40 @@
+{
+  "name": "tapstate-cloud",
+  "version": "1.0.0",
+  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, authoring snapshot Sources, and drafting and publishing Pipelines.",
+  "author": {
+    "name": "Tapstate",
+    "url": "https://github.com/tapstate"
+  },
+  "homepage": "https://cloud.tapstate.com",
+  "repository": "https://github.com/tapstate/tapstate-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "tapstate",
+    "tapstate-cloud",
+    "mcp",
+    "data-integration",
+    "skills"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Tapstate Cloud",
+    "shortDescription": "Connect to Tapstate Cloud over MCP and author Cloud resources",
+    "longDescription": "Tapstate Cloud bundles the hosted Tapstate Cloud OAuth MCP endpoint with an Agent Skill for inspecting Cluster inventory, authoring profile-backed snapshot Sources, and drafting, previewing, and publishing Pipelines.",
+    "developerName": "Tapstate",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://cloud.tapstate.com",
+    "defaultPrompt": [
+      "List the Sources and Pipelines in my Tapstate Cloud Cluster.",
+      "Create a snapshot Source from an approved connection profile in Tapstate Cloud.",
+      "Draft, preview, and publish a Pipeline in Tapstate Cloud.",
+      "Inspect existing Pipeline drafts in my Tapstate Cloud Cluster."
+    ],
+    "brandColor": "#007F5F"
+  }
+}

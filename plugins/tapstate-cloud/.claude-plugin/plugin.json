@@ -1,0 +1,19 @@
+{
+  "name": "tapstate-cloud",
+  "version": "1.0.0",
+  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, authoring snapshot Sources, and drafting and publishing Pipelines.",
+  "author": {
+    "name": "Tapstate",
+    "url": "https://github.com/tapstate"
+  },
+  "homepage": "https://cloud.tapstate.com",
+  "repository": "https://github.com/tapstate/tapstate-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "tapstate",
+    "tapstate-cloud",
+    "mcp",
+    "data-integration",
+    "skills"
+  ]
+}

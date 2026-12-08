@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tapstate Cloud"
+  short_description: "Operate Tapstate Cloud Clusters over OAuth MCP"
+  default_prompt: "Use $tapstate-cloud to inspect my Tapstate Cloud Cluster or author a Source or Pipeline."

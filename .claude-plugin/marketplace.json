@@ -9,10 +9,18 @@
     {
       "name": "tapstate-skills",
       "description": "Installs Tapstate Agent Skills, including a guided getting-started tour, DSL authoring, and CLI authentication compatibility verification.",
-      "version": "1.1.5",
+      "version": "1.1.6",
       "category": "development",
       "source": "./",
       "homepage": "https://github.com/tapstate/tapstate-skills"
+    },
+    {
+      "name": "tapstate-cloud",
+      "description": "Connects to the hosted Tapstate Cloud MCP server over OAuth 2.1 and installs the Tapstate Cloud authoring Skill.",
+      "version": "1.0.0",
+      "category": "development",
+      "source": "./plugins/tapstate-cloud",
+      "homepage": "https://cloud.tapstate.com"
     }
   ]
 }

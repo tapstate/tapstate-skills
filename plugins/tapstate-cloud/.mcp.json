@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tapstate": {
+      "type": "http",
+      "url": "https://cloud.tapstate.com/mcp"
+    }
+  }
+}

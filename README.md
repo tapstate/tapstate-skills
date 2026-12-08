@@ -62,6 +62,26 @@ The Codex marketplace resolves the repository-native
 `.codex-plugin/plugin.json` manifest. The plugin uses the repository's existing
 `skills/` directory; it does not maintain a second Skill copy.
 
+### Tapstate Cloud plugin
+
+Install the separate `tapstate-cloud` plugin from the same marketplace to
+connect to Tapstate Cloud over MCP:
+
+```sh
+# Claude Code: install, then `claude plugin update tapstate-cloud`
+/plugin marketplace add tapstate/tapstate-skills
+/plugin install tapstate-cloud@tapstate-skills
+
+# Codex: install
+codex plugin marketplace add tapstate/tapstate-skills
+codex plugin add tapstate-cloud@tapstate-skills
+```
+
+`tapstate-cloud` lives under `plugins/tapstate-cloud/` and bundles the hosted
+`https://cloud.tapstate.com/mcp` OAuth 2.1 MCP endpoint together with the
+`tapstate-cloud` authoring Skill. `tapstate-skills` stays local-only with no
+bundled MCP server, so local users are never prompted for Tapstate Cloud login.
+
 ## DSL authoring boundary
 
 `dsl-authoring` understands the complete `tapstate/v1` resource model. It can
@@ -94,10 +114,11 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-Plugin 1.1.5 includes destination matching examples and recovery instructions
-for changing match fields on stopped pipelines. Use the native plugin refresh
-commands above to update an existing installation. The published 0.9.0 CLI
-validates the three compatibility examples. The three `match-*` examples
+`tapstate-skills` 1.1.6 registers the companion `tapstate-cloud` 1.0.0 plugin in
+the shared marketplace while keeping the 1.1.5 local Skills, destination
+matching examples, and recovery instructions unchanged. Use the native plugin
+refresh commands above to update an existing installation. The published 0.9.0
+CLI validates the three compatibility examples. The three `match-*` examples
 require the source build pinned in `upstream.lock` or a release that includes
 the feature. Both tested CLIs print 0.9.0. Verify provenance before editing an
 existing Pipeline or interpreting an unknown-field diagnostic.

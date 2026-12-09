@@ -60,8 +60,8 @@ codex plugin add tapstate-skills@tapstate-skills
 The Codex marketplace resolves the repository-native
 `.agents/plugins/marketplace.json` entry and the root
 `.codex-plugin/plugin.json` manifest. The plugin uses the repository's existing
-`skills/` directory. Refresh to 1.1.7 using the commands above for the
-`dsl-authoring` flow that reuses saved Sources on a supporting server.
+`skills/` directory. Refresh to 1.1.10 using the commands above for the latest
+`dsl-authoring` flows, including reusing saved Sources on a supporting server.
 
 ### Tapstate Cloud plugin
 
@@ -80,8 +80,11 @@ codex plugin add tapstate-cloud@tapstate-skills
 
 `tapstate-cloud` lives under `plugins/tapstate-cloud/` and bundles the hosted
 `https://cloud.tapstate.com/mcp` OAuth 2.1 MCP endpoint together with the
-`tapstate-cloud` authoring Skill. `tapstate-skills` stays local-only with no
-bundled MCP server, so local users are never prompted for Tapstate Cloud login.
+`tapstate-cloud` Skill covering read-only Cluster inventory, schemas,
+connectors, data previews, and Pipeline observability alongside direct Source
+authoring, connection testing, schema discovery, and Pipeline draft authoring.
+`tapstate-skills` stays local-only with no bundled MCP server, so local users
+are never prompted for Tapstate Cloud login.
 
 ## DSL authoring boundary
 
@@ -108,6 +111,15 @@ DSL semantics. That draft is not runnable. Offline validation also does not
 prove current runtime support, connector availability, credential validity, or
 online Pipeline state.
 
+For On-Prem deployments, servers also support direct remote Streamable HTTP
+`/mcp` connections using revocable Bearer machine tokens (with no local CLI or
+sidecar required and no server-side `${ENV_VAR}` expansion). Create or update
+Sources directly with `source_create` / `source_update` (or reference Sources
+configured in the On-Prem Web Console by `id`), refresh and inspect schemas via
+`source_discover_schema` and `source_schema`, and run bounded no-write Pipeline
+transformation previews with `pipeline_preview`; local `tapstate mcp` stdio
+remains supported for local `${ENV_VAR}` workflows.
+
 ## Compatibility
 
 [`upstream.lock`](upstream.lock) records the Tapstate commit, DSL version,
@@ -115,11 +127,17 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-`tapstate-skills` 1.1.6 registers the companion `tapstate-cloud` 1.0.0 plugin in
-the shared marketplace while keeping the 1.1.5 local Skills, destination
-matching examples, and recovery instructions unchanged. Use the native plugin
-refresh commands above to update an existing installation. The published 0.9.0
-CLI validates the three compatibility examples. The three `match-*` examples
+`tapstate-skills` 1.1.10 builds on the 1.1.7 saved-Source reuse flow in
+`dsl-authoring` with unified `source_create` / `source_update` / `source_get`,
+`source_schema` / `source_discover_schema`, bounded no-write `pipeline_preview`
+and `data_browser_*` data preview guidance, and direct On-Prem remote
+Streamable HTTP `/mcp` usage, and `tapstate-cloud` 1.1.3 updates the Cloud
+Skill for direct Web-form-equivalent `source_create` / `source_update`,
+`connection_test` / `connection_test_result`, `source_discover_schema`,
+`pipeline_preview`, and read-only schema, connector, data-browser, and
+Pipeline observability tools. Use the native plugin refresh commands above to
+update an existing installation. The published 0.9.0 CLI validates the three
+compatibility examples. The three `match-*` examples
 require the source build pinned in `upstream.lock` or a release that includes
 the feature. Both tested CLIs print 0.9.0. Verify provenance before editing an
 existing Pipeline or interpreting an unknown-field diagnostic.

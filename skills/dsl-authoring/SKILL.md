@@ -99,7 +99,11 @@ Workspace resolution is a blocking gate for create, modify, and run requests:
    narration.
 7. When the user asks to run, call `connection_test` and then
    `connection_discover_schema` for every read Source before `artifact_validate`.
-   Do not discover a sink-only connection supplier or ask for saved credentials.
+   When a read Source is already configured on the server (for example, created
+   in the On-Prem Web Console or via `source_create`), use
+   `source_discover_schema` by `id` instead of asking for saved credentials, and
+   read the discovered model with `source_schema`. Do not discover a sink-only
+   connection supplier or ask for saved credentials.
    After discovery succeeds, call `artifact_validate` immediately with the
    selected drafts and options. Fix its diagnostics before `artifact_apply`;
    do not insert generic shell or CLI exploration between these calls.
@@ -173,6 +177,13 @@ static catalog of those member names, defaults, constraints, or secret flags.
 - Never echo secret values in chat, explanations, reviews, diffs, diagnostics,
   logs, or summaries. Follow the live metadata's secret classification and the
   user's secure value mechanism.
+- When a sensitive Source is already configured in the On-Prem Web Console, do
+  not ask the user for database passwords or re-send `source.config`. Reference
+  the stored Source by `id`: trigger server-side discovery with
+  `source_discover_schema`, inspect discovered tables and columns with
+  `source_schema`, and keep `source.config` omitted in partial Source drafts
+  (such as the YAML returned by `artifact_get`) so `artifact_apply` preserves
+  the server's encrypted configuration.
 
 If the required live Tapstate MCP/catalog tool is not exposed in this session,
 omit `source.config` instead of synthesizing it. Produce a config-free draft, run
@@ -225,11 +236,114 @@ capability, not a guessed Server outage.
   See `references/runtime-support.md` for mixed client/server versions and
   failure handling.
 
-`source_draft` and `artifact_validate` do not persist artifacts.
-`connection_discover_schema` persists the latest observed source model;
-`artifact_apply` persists the requested drafts. Start and observe only when
-the user asks to run. If a required capability is missing, report which step is
-blocked and which local checks ran.
+`source_draft`, `artifact_validate`, and `pipeline_preview` do not persist
+artifacts or write to targets. `connection_discover_schema` and
+`source_discover_schema` persist only the latest observed source model;
+`artifact_apply` persists the requested drafts. Report the result of each
+completed step and stop on authoritative coded errors without masking them.
+Start and observe only when the user asks to run. If a required capability is
+missing, stop after the validated offline draft, report which step is blocked
+and which local checks ran, and do not describe apply, start, or observation as
+completed.
+
+### Inspect, Manage, And Discover Applied Sources
+
+MCP exposes unified Source management and discovery tools across local stdio,
+On-Prem remote Streamable HTTP `/mcp`, and Tapstate Cloud MCP:
+
+- **`source_get`** (read-only): reads an applied Source by `id` as a
+  secret-redacted view (`configuredSecrets` field names only plus
+  `contentHash`); `source_list` returns config-free summaries. Raw secrets are
+  never returned.
+- **`source_create` and `source_update`** (write-scoped): create or update a
+  Source directly with Web-form-equivalent parameters (`id`, `connector`, and
+  `config` matching `connector_get`, including user-supplied credentials, plus
+  optional `mode` `snapshot`|`cdc`|`stream`|`file`|`api`, `metadata`, `tables`,
+  `options`, `srs`, `execution`, `experimental`, and `clearSecrets`).
+  `source_update` requires `expectedContentHash` (from `source_get`,
+  `source_create`, or `artifact_get`); omitting `config` keeps stored config
+  and secrets when `connector` is unchanged, changing `connector` requires
+  supplying `config`, and supplying `config` with the same `connector` preserves
+  omitted secret fields unless listed in `clearSecrets`.
+- **`source_schema`** (read-only): reads the discovered table and column schema
+  for an applied Source by `id`. Call it before drafting Pipeline table
+  selections, transforms, or match keys so field names are grounded in the
+  discovered model.
+- **`source_discover_schema`** (write-scoped): triggers server-side schema
+  discovery by `id` using the Source's stored encrypted configuration, updating
+  the server's observed source model without requiring raw credentials to be
+  re-sent.
+- When a Source is already configured on the server (including Sources created
+  in the On-Prem Web Console or via `source_create`), do not ask for its
+  password again: read it with `source_get` or `artifact_get` (which omits
+  `source.config`) and either reference its saved `id` with `resolveStored: true`
+  when supported or supply a config-omitted partial Source draft in
+  `artifact_apply` so the server preserves its encrypted connection settings.
+
+### Preview Source Data And Pipeline Transformations Without Target Writes
+
+Use read-only preview tools to ground transform logic in live data before
+applying or starting a Pipeline, without writing to any target:
+
+- **Raw Source or Target data preview (`data_browser_collections`,
+  `data_browser_find`, `data_browser_stats`, read-only):** inspect available
+  collections, bounded sample documents, and collection statistics on a Source
+  or Target to confirm real field names, value types, and key shapes. Keep
+  queries small and bounded.
+- **Pipeline transformation preview (`pipeline_preview`, read-only):** runs a
+  bounded, no-write preview of Pipeline transformations across local
+  `tapstate mcp` stdio, On-Prem remote Streamable HTTP `/mcp`, and Tapstate
+  Cloud MCP without mutating artifacts, writing to targets, or disclosing
+  credentials.
+  - Required input: `pipelineId` (the Pipeline id to preview).
+  - Optional inputs: `outputId` (target view or sync output id; required only
+    when the Pipeline defines multiple previewable outputs), `rootLimit`
+    (integer `1`-`100`, default `100`; prefer `5`-`20` for concise previews),
+    `sampleId` (string up to 128 chars to reuse sampled input rows across
+    repeated preview iterations), `drafts` (up to 256 uncommitted `tapstate/v1`
+    YAML workspace drafts `{source?, content, expectedContentHash?}`), and
+    `draftModel` (`{nodeId, revision, candidate?}`).
+  - Omit `drafts` (or pass empty) to preview an already-applied Pipeline using
+    its stored definition and Sources. Pass uncommitted workspace YAML in
+    `drafts` to preview edits before `artifact_apply`, keeping `source.config`
+    omitted on partial drafts for stored Console Sources.
+  - A successful response returns `status` (`"completed"`), `pipelineId`,
+    `rowCount`, per-step `steps` traces (`nodeId`, `inputRows`, `outputRows`,
+    `samples`), and emitted `result` (`format`, `documents`, `logicalDocuments`,
+    `complete`, `rowCount`, `rootRows`, `truncated`, optional `models`),
+    `sample` statistics, `outputId`, `outputKind` (`"view"` or `"sync"`), and
+    `identities`. Failures return a coded error without writing to any target.
+  - Treat `pipeline_preview` as a bounded, best-effort transformation sample: it
+    does not apply the workspace, start the Pipeline, or prove sustained target
+    writes or CDC recovery behavior.
+
+### On-Prem Remote HTTP MCP And Local Stdio Transport
+
+On-Prem Tapstate servers support direct remote Streamable HTTP connections at
+`http(s)://<server-origin>/mcp` authenticated with revocable Bearer machine
+tokens (managed in the On-Prem Web Console `Connect MCP` dialog):
+
+- Direct HTTP `/mcp` requires no local Tapstate CLI, JVM, or stdio sidecar.
+- Remote HTTP `/mcp` intentionally performs no server-side `${ENV_VAR}`
+  expansion (including in `source_create`, `source_update`, `connection_test`,
+  and `drafts[].content` for `artifact_validate`, `artifact_apply`, and
+  `pipeline_preview`), so server environment variables are never exposed to
+  remote callers. Pass user-supplied values directly in `source_create` /
+  `source_update` (secrets are encrypted server-side and redacted in responses)
+  or reference Sources already stored in the On-Prem Web Console by `id` via
+  `source_get`, `source_discover_schema`, `source_schema`, `artifact_get`,
+  `pipeline_preview`, and config-omitted partial Source drafts rather than
+  sending `${ENV_VAR}` placeholders over HTTP `/mcp`.
+- Read-only tokens only expose read tools in `tools/list` (including
+  `source_list`, `source_get`, `source_schema`, `connection_test_result`,
+  `data_browser_collections`, `data_browser_find`, `data_browser_stats`, and
+  `pipeline_preview`); write operations such as `source_create`,
+  `source_update`, `connection_test`, `source_discover_schema`,
+  `artifact_apply`, `artifact_delete`, and Pipeline lifecycle controls require
+  a read-and-write token.
+- Local `tapstate mcp` stdio remains supported whenever the user needs local
+  shell `${ENV_VAR}` expansion in `.tap.yml` Source files or local CLI
+  workflows.
 
 ## Change Or Remove An Already-Applied Resource
 

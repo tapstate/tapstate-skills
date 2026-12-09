@@ -13,15 +13,41 @@ members.
 
 ## Online authoring handoff
 
-When MCP exposes `source_draft`, use it to validate a structured Source config
-against the live connector contract and render canonical YAML. It does not write
-an artifact or create an audit record. The authoring sequence is local file
-creation, offline validation, `connection_test` and
-`connection_discover_schema` for every read Source, complete-closure
-`artifact_validate`, complete-closure `artifact_apply`, then optional Pipeline
-start. Sink-only connection suppliers are not discovered. Fix discovery or
-validation diagnostics before applying. Do not apply a standalone Source as a
-substitute for workspace authoring.
+Use `source_draft` for new configured Sources and the offline CLI for a
+complete local reference graph. Online creation validates and then applies the
+same drafts and options. For an explicit run request, test and discover read
+Sources before validating and start after apply succeeds.
+
+### Check stored-Source support
+
+The matrix below is a pinned runtime baseline. Stored-Source resolution is a
+separate live request capability. Confirm that the exposed `artifact_validate`
+and (for creation) `artifact_apply` schemas accept `resolveStored` before using
+it. A stdio sidecar can advertise the field while connected to an older server.
+`system_version` identifies the server release, but a candidate build may
+report the same number as a published release. Use a verified deployment or
+release identity if available. The published Tapstate v0.9.0 release does
+not accept `resolveStored`.
+
+When the required tools expose the option and the server is not known to
+lack it, submit the actual Pipeline with `resolveStored: true` to read-only
+`artifact_validate` first. Use its successful `valid: true` response before
+applying that same request. The offline CLI cannot check references to
+Sources that are only saved on the server.
+
+- If validation reports an unknown Source or a missing read mode, stop before
+  apply. Report the diagnostic and the affected ID. Correct only what the
+  user authorized and validate again. Do not drop the option or reconstruct
+  the Source to clear a business validation error.
+- If a tool lacks the option, a verified release lacks it, or the endpoint
+  explicitly rejects it as unsupported, use a complete batch only when the
+  user already provided or authorized submitting those definitions. Leave
+  `resolveStored` out. If the definitions exist only on the server, explain
+  that this endpoint cannot reuse them through this flow.
+- If the server returns a generic malformed-request error, keep the original
+  diagnostic and check the request shape or deployment identity. That error
+  alone does not identify an unsupported option. Never reveal, copy, or
+  request saved credentials to rebuild a batch.
 
 MCP availability is established by the tools exposed to the current agent
 session. A local `tapstate validate` result, shell command, or file inspection

@@ -233,7 +233,7 @@ jobs:
           grep -qF 'Do not run generic repository discovery' "$skill"
           grep -qF 'source_draft -> write -> author' "$skill"
           grep -qF 'Never run `echo`, `printf`, `true`, `:`' "$skill"
-          grep -qF 'call `artifact_validate` immediately with the complete YAML' "$skill"
+          grep -qF 'After discovery succeeds, call `artifact_validate` immediately' "$skill"
           grep -qF 'source_draft` contract error as an authoritative stop' "$skill"
           grep -qF 'connection_test` and then' "$skill"
           grep -qF '`connection_discover_schema` for every read Source' "$skill"

@@ -9,8 +9,9 @@ description: >-
 
 # Tapstate DSL Authoring
 
-Build and maintain complete Tapstate workspaces while keeping connector-specific
-configuration behind a live metadata boundary. Treat the generated schema and
+Build and maintain Tapstate workspaces. An online Pipeline can reuse Sources
+already saved on the connected server. Keep connector-specific configuration
+behind a live metadata boundary. Treat the generated schema and
 Tapstate CLI behavior as authoritative contracts; never invent fields or errors.
 
 ## Load The Required Context
@@ -60,10 +61,13 @@ new contract.
    Preserve explicit selections on older CLIs. Before changing a running or
    previously started Pipeline, read the recovery section in
    `references/runtime-support.md`.
-6. Run `tapstate validate <workspace-path>` after writing. Repair errors from the
-   coded CLI output, rerun validation, and report the exact remaining codes and
-   locations if validation still fails. If the CLI is unavailable, state that
-   validation was not run; never fabricate a result.
+6. Choose the validation path before running the CLI. If the local workspace
+   contains the complete reference graph, run `tapstate validate <workspace-path>`
+   and repair its coded diagnostics. If an online Pipeline depends on Sources
+   saved only on the connected server, check the draft's fields against the
+   schema and use the stored-Source path below for reference validation. The
+   offline CLI cannot resolve those IDs. If a check cannot run, report which
+   check and why.
 7. State separately what was authored, what local validation proved, what the
    current runtime supports, and whether online execution was attempted.
 
@@ -77,9 +81,11 @@ Workspace resolution is a blocking gate for create, modify, and run requests:
    or the agent process working directory.
 2. Verify the resolved root before creating files or calling MCP. If no root can
    be verified, ask for its path instead of probing unrelated directories.
-3. After verification, inspect only participating workspace files and then use
-   the shortest applicable operation sequence:
-   `resolve -> inspect -> source_draft -> write -> author -> validate -> test/discover -> artifact_validate -> artifact_apply -> start/observe`.
+3. After verification, inspect only participating workspace files. For new
+   Sources, follow `source_draft -> write -> author`, then validate the local
+   closure. For an online request using saved Source IDs, author the Pipeline
+   and follow the stored-Source path below before attempting a CLI reference
+   check.
 4. Do not run generic repository discovery, `git status`, generic CLI help,
    no-op shell commands, or connector list/get calls as preflight for a known
    connector. After a successful `source_draft`, write its returned YAML to the
@@ -93,11 +99,11 @@ Workspace resolution is a blocking gate for create, modify, and run requests:
    narration.
 7. When the user asks to run, call `connection_test` and then
    `connection_discover_schema` for every read Source before `artifact_validate`.
-   Do not discover a sink-only connection supplier. After discovery succeeds,
-   call `artifact_validate` immediately with the complete YAML closure. Fix its
-   diagnostics in the workspace and call it again before `artifact_apply`; do
-   not insert generic shell or CLI exploration between these calls.
-8. Determine online capability from the current session's exposed MCP tool
+   Do not discover a sink-only connection supplier or ask for saved credentials.
+   After discovery succeeds, call `artifact_validate` immediately with the
+   selected drafts and options. Fix its diagnostics before `artifact_apply`;
+   do not insert generic shell or CLI exploration between these calls.
+8. Determine tool availability from the current session's exposed MCP tool
    inventory. If a required tool is exposed, call it before reporting any
    server problem. Do not infer MCP reachability from a local CLI result, shell
    probe, file inspection, or a previous message.
@@ -109,9 +115,10 @@ exploratory command from becoming a substitute for a required authoring step.
 
 - **Create**: Elicit source and destination intent, capture mode, the tables
   this Pipeline should consume, stream shape, transforms, and serving needs,
-  then produce the full referenced graph. Keep Source definitions reusable:
-  omit `source.tables` unless the user explicitly restricts that Source to a
-  subset of tables; put the requested table selection in Pipeline `from`
+  then plan the full referenced graph. Reuse saved Sources when requested, and
+  author only resources the user needs to create or change. Keep Source
+  definitions reusable. Omit `source.tables` unless the user explicitly restricts
+  that Source to a subset of tables. Put the requested table selection in Pipeline `from`
   wiring.
 - **Modify**: Load the whole affected graph, retain unrelated content, preserve
   opaque connector configuration, and check downstream references after edits.
@@ -123,8 +130,9 @@ exploratory command from becoming a substitute for a required authoring step.
 - **Repair**: Use validator codes and the semantic references to make the
   smallest justified correction. Never repair a missing connector contract by
   guessing configuration.
-- **Validate**: Run the installed CLI and preserve its coded diagnostics. Do not
-  replace, rename, or reinterpret an authoritative error code.
+- **Validate**: Use the installed CLI for a complete local workspace. For online
+  validation that depends on saved Sources, use the stored-Source path. Preserve
+  the authoritative diagnostic codes and messages.
 
 ## Enforce The Source Config Boundary
 
@@ -201,20 +209,27 @@ unreachable. If a required tool is listed, invoke it directly and preserve its
 structured result or error. If the tool is absent, report the missing MCP
 capability, not a guessed Server outage.
 
-When suitable capabilities exist, complete the guarded sequence: draft each
-configured Source through `source_draft`, write the returned YAML into the local
-workspace, validate locally, test and discover every read Source, call
-`artifact_validate` with the complete resource closure, apply that same closure
-through `artifact_apply`, then start and observe the requested Pipeline.
-`source_draft` and `artifact_validate` do not persist an artifact;
-`connection_discover_schema` persists only the latest observed source model;
-`artifact_apply` is the artifact persistence handoff in this flow. Report the
-result of each completed step and stop on authoritative coded errors without
-masking them.
+- **Complete batch:** When creating a complete new graph or using a server
+  confirmed to lack stored resolution, use the complete authorized YAML batch
+  in `artifact_validate` and `artifact_apply`. Omit `resolveStored`. Draft new
+  configured Sources through `source_draft` and validate the local closure
+  before the online calls.
+- **Saved Sources:** When the user supplies already saved Source IDs, use
+  them in the Pipeline and submit only the Pipeline if it is the only draft
+  being created. Check that the exposed `artifact_validate` and, for apply,
+  `artifact_apply` schemas accept `resolveStored`. On a server that is not
+  confirmed to lack it, make the first Pipeline validation call with
+  `resolveStored: true`. Use this read-only call to confirm the connected
+  server can accept and resolve the actual draft. On `valid: true`, apply
+  the same drafts and `resolveStored: true` if the user requested creation.
+  See `references/runtime-support.md` for mixed client/server versions and
+  failure handling.
 
-When those capabilities do not exist, stop after the validated offline draft.
-Identify the missing live step and do not describe apply, start, or observation
-as completed.
+`source_draft` and `artifact_validate` do not persist artifacts.
+`connection_discover_schema` persists the latest observed source model;
+`artifact_apply` persists the requested drafts. Start and observe only when
+the user asks to run. If a required capability is missing, report which step is
+blocked and which local checks ran.
 
 ## Change Or Remove An Already-Applied Resource
 

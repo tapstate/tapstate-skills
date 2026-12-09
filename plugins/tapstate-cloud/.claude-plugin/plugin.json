@@ -1,7 +1,7 @@
 {
   "name": "tapstate-cloud",
-  "version": "1.0.0",
-  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, authoring snapshot Sources, and drafting and publishing Pipelines.",
+  "version": "1.1.3",
+  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, schemas, data previews, and Pipeline diagnostics, creating and testing Sources, and drafting and publishing Pipelines.",
   "author": {
     "name": "Tapstate",
     "url": "https://github.com/tapstate"

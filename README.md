@@ -60,7 +60,8 @@ codex plugin add tapstate-skills@tapstate-skills
 The Codex marketplace resolves the repository-native
 `.agents/plugins/marketplace.json` entry and the root
 `.codex-plugin/plugin.json` manifest. The plugin uses the repository's existing
-`skills/` directory; it does not maintain a second Skill copy.
+`skills/` directory. Refresh to 1.1.7 using the commands above for the
+`dsl-authoring` flow that reuses saved Sources on a supporting server.
 
 ### Tapstate Cloud plugin
 

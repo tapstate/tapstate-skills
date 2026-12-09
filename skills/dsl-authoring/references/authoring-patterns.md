@@ -27,9 +27,10 @@ describing a workspace as executable.
    for reusable Transform, View, and Serve resources. These are workspace
    directories initialized by Tapstate authoring, never paths relative to the
    installed Skill.
-3. Create one read `source` and one target connection-supplier `source` when a
-   sync or push output is required.
-4. When live MCP exposes `source_draft`, invoke it directly for every Source
+3. Use the saved IDs for connections the user wants to reuse. Author new read
+   and target connection-supplier Sources only when the requested graph needs
+   them.
+4. When live MCP exposes `source_draft`, invoke it directly for each new Source
    with a known connector id and the user-supplied structured config. Write its
    canonical YAML response directly to the Source file before any other
    exploration. Do not create an empty Source first, and do not preflight with
@@ -47,12 +48,13 @@ describing a workspace as executable.
    when the user requested dynamic selection).
 8. Choose only grammar-supported fields from `tapstate-v1.schema.json`.
 9. Check the requested graph against `runtime-support.md`.
-10. Run `tapstate validate path/to/workspace` and fix each coded error. When the
-    user asked to run, call `connection_test` and then
-    `connection_discover_schema` for every read Source, not for a sink-only
-    connection supplier.
-11. After discovery succeeds, call `artifact_validate` with the complete YAML
-    closure and fix its diagnostics before `artifact_apply`.
+10. Use `tapstate validate path/to/workspace` when all references are available
+    locally. For a Pipeline with server-only dependencies, check the draft
+    against the schema and validate saved references online. When the user
+    asks to run, use `connection_test` and `connection_discover_schema` for
+    read Sources before artifact validation.
+11. Follow the online handoff below for the selected batch. Fix validation
+    diagnostics before applying.
 12. For an online request, use the exposed MCP tool inventory as the capability
     probe. If a required tool is listed, call it directly; do not report an
     unreachable Server before that call. If it is absent, report the missing
@@ -178,13 +180,15 @@ success.
 
 ## Handoff to online control
 
-`source_draft` is local-authoring support, not persistence. After all resources
-are written and local validation passes, call `artifact_validate` with the
-complete Source/Pipeline closure. For an online run, test and discover every
-read Source first; discovery is the source-model input used by the preview sink
-target resolver and by row-expression checks. Fix `artifact_validate`
-diagnostics, then apply that same closure through `artifact_apply` only when the
-user asks for online execution. Start the Pipeline only after that apply
-succeeds. A partial Source apply creates an online state that no longer matches
-the workspace and is not an authoring workflow. A local CLI result is not an MCP
-availability check; call exposed MCP tools before declaring the Server unreachable.
+For an online Pipeline using saved Source IDs, consult the stored-Source
+capability check in `runtime-support.md`. When the Pipeline is the only new
+draft, pass this request shape to `artifact_validate`, then to
+`artifact_apply` after `valid: true` and with the user's authorization:
+
+```json
+{"drafts":[{"content":"<Pipeline YAML referencing the saved Source IDs>"}],"resolveStored":true}
+```
+
+For a complete new or legacy batch, validate and apply the same authorized
+YAML closure with `resolveStored` omitted. Start only after a successful apply
+and when the user asks to run.

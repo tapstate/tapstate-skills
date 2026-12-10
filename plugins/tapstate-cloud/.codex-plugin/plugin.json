@@ -1,7 +1,7 @@
 {
   "name": "tapstate-cloud",
-  "version": "1.1.3",
-  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, schemas, data previews, and Pipeline diagnostics, creating and testing Sources, and drafting and publishing Pipelines.",
+  "version": "1.1.4",
+  "description": "Tapstate Cloud MCP connection and Agent Skill for inspecting Clusters, schemas, data previews, and Pipeline diagnostics, managing and testing Sources, authoring and publishing Pipeline drafts, and controlling Pipeline lifecycle and resource deletion.",
   "author": {
     "name": "Tapstate",
     "url": "https://github.com/tapstate"
@@ -20,8 +20,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Tapstate Cloud",
-    "shortDescription": "Connect to Tapstate Cloud over MCP and author Cloud resources",
-    "longDescription": "Tapstate Cloud bundles the hosted Tapstate Cloud OAuth MCP endpoint with an Agent Skill for inspecting Cluster inventory, schemas, read-only data previews, and Pipeline diagnostics, creating and testing Sources directly from connector parameters, and drafting, previewing, and publishing Pipelines.",
+    "shortDescription": "Connect to Tapstate Cloud over MCP to author and operate Cloud resources",
+    "longDescription": "Tapstate Cloud bundles the hosted Tapstate Cloud OAuth MCP endpoint with an Agent Skill for inspecting Cluster inventory, schemas, read-only data previews, and Pipeline diagnostics, creating, updating, testing, and deleting Sources, drafting, previewing, publishing, and deleting Pipeline drafts, and starting, stopping, pausing, resuming, and deleting Pipelines.",
     "developerName": "Tapstate",
     "category": "Developer Tools",
     "capabilities": [

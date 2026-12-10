@@ -60,7 +60,7 @@ codex plugin add tapstate-skills@tapstate-skills
 The Codex marketplace resolves the repository-native
 `.agents/plugins/marketplace.json` entry and the root
 `.codex-plugin/plugin.json` manifest. The plugin uses the repository's existing
-`skills/` directory. Refresh to 1.1.10 using the commands above for the latest
+`skills/` directory. Refresh to 1.1.11 using the commands above for the latest
 `dsl-authoring` flows, including reusing saved Sources on a supporting server.
 
 ### Tapstate Cloud plugin
@@ -82,9 +82,10 @@ codex plugin add tapstate-cloud@tapstate-skills
 `https://cloud.tapstate.com/mcp` OAuth 2.1 MCP endpoint together with the
 `tapstate-cloud` Skill covering read-only Cluster inventory, schemas,
 connectors, data previews, and Pipeline observability alongside direct Source
-authoring, connection testing, schema discovery, and Pipeline draft authoring.
-`tapstate-skills` stays local-only with no bundled MCP server, so local users
-are never prompted for Tapstate Cloud login.
+authoring and deletion, connection testing, schema discovery, Pipeline draft
+authoring and deletion, and Pipeline lifecycle control (`start`, `stop`,
+`pause`, `resume`, and deletion). `tapstate-skills` stays local-only with no
+bundled MCP server, so local users are never prompted for Tapstate Cloud login.
 
 ## DSL authoring boundary
 
@@ -115,10 +116,14 @@ For On-Prem deployments, servers also support direct remote Streamable HTTP
 `/mcp` connections using revocable Bearer machine tokens (with no local CLI or
 sidecar required and no server-side `${ENV_VAR}` expansion). Create or update
 Sources directly with `source_create` / `source_update` (or reference Sources
-configured in the On-Prem Web Console by `id`), refresh and inspect schemas via
-`source_discover_schema` and `source_schema`, and run bounded no-write Pipeline
-transformation previews with `pipeline_preview`; local `tapstate mcp` stdio
-remains supported for local `${ENV_VAR}` workflows.
+configured in the On-Prem Web Console by `id`), delete Sources, Pipelines, or
+authoring drafts with optimistic concurrency via `source_delete` /
+`pipeline_delete` / `pipeline_draft_delete`, control Pipeline lifecycle via
+`pipeline_start` / `pipeline_stop` / `pipeline_pause` / `pipeline_resume`,
+refresh and inspect schemas via `source_discover_schema` and `source_schema`,
+and run bounded no-write Pipeline transformation previews with
+`pipeline_preview`; local `tapstate mcp` stdio remains supported for local
+`${ENV_VAR}` workflows.
 
 ## Compatibility
 
@@ -127,15 +132,16 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-`tapstate-skills` 1.1.10 builds on the 1.1.7 saved-Source reuse flow in
-`dsl-authoring` with unified `source_create` / `source_update` / `source_get`,
-`source_schema` / `source_discover_schema`, bounded no-write `pipeline_preview`
-and `data_browser_*` data preview guidance, and direct On-Prem remote
-Streamable HTTP `/mcp` usage, and `tapstate-cloud` 1.1.3 updates the Cloud
-Skill for direct Web-form-equivalent `source_create` / `source_update`,
-`connection_test` / `connection_test_result`, `source_discover_schema`,
-`pipeline_preview`, and read-only schema, connector, data-browser, and
-Pipeline observability tools. Use the native plugin refresh commands above to
+`tapstate-skills` 1.1.11 builds on the 1.1.10 unified Source, preview, and
+On-Prem remote HTTP `/mcp` flows in `dsl-authoring` by documenting typed
+optimistic-concurrency deletion (`source_delete`, `pipeline_delete`,
+`pipeline_draft_delete`) alongside `artifact_delete` and Pipeline lifecycle
+controls (`pipeline_start`, `pipeline_stop`, `pipeline_pause`,
+`pipeline_resume`) across local stdio, On-Prem HTTP `/mcp`, and Cloud Hosted
+MCP, and `tapstate-cloud` 1.1.4 updates the Cloud Skill for `workload:write`
+Pipeline lifecycle control (`pipeline_start`, `pipeline_stop`, `pipeline_pause`,
+`pipeline_resume`) and resource deletion (`source_delete`, `pipeline_delete`,
+`pipeline_draft_delete`). Use the native plugin refresh commands above to
 update an existing installation. The published 0.9.0 CLI validates the three
 compatibility examples. The three `match-*` examples
 require the source build pinned in `upstream.lock` or a release that includes

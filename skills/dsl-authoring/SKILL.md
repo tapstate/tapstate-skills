@@ -265,6 +265,13 @@ On-Prem remote Streamable HTTP `/mcp`, and Tapstate Cloud MCP:
   and secrets when `connector` is unchanged, changing `connector` requires
   supplying `config`, and supplying `config` with the same `connector` preserves
   omitted secret fields unless listed in `clearSecrets`.
+- **`source_delete`** (write-scoped): permanently deletes an applied Source by
+  required `id` and `expectedContentHash` (from `source_get`, `source_create`,
+  `source_update`, or `artifact_get`), returning
+  `{"deleted": true, "id": "<id>", "kind": "source", "expectedContentHash": "<hash>"}`.
+  Enforces optimistic CAS (`412` stale hash, `428` missing or malformed hash),
+  refuses Sources still referenced by a Pipeline (`409 source.in-use`), and
+  refuses the managed default store (`400`).
 - **`source_schema`** (read-only): reads the discovered table and column schema
   for an applied Source by `id`. Call it before drafting Pipeline table
   selections, transforms, or match keys so field names are grounded in the
@@ -338,9 +345,16 @@ tokens (managed in the On-Prem Web Console `Connect MCP` dialog):
   `source_list`, `source_get`, `source_schema`, `connection_test_result`,
   `data_browser_collections`, `data_browser_find`, `data_browser_stats`, and
   `pipeline_preview`); write operations such as `source_create`,
-  `source_update`, `connection_test`, `source_discover_schema`,
-  `artifact_apply`, `artifact_delete`, and Pipeline lifecycle controls require
-  a read-and-write token.
+  `source_update`, `source_delete`, `connection_test`,
+  `source_discover_schema`, `artifact_apply`, `artifact_delete`,
+  `pipeline_delete`, `pipeline_draft_delete`, and Pipeline lifecycle controls
+  (`pipeline_start`, `pipeline_stop`, `pipeline_pause`, `pipeline_resume`)
+  require a read-and-write token (and are omitted from `tools/list` and refused
+  with `403 insufficient_scope` on read-only tokens and Cloud `workload:read`
+  grants). Raw `artifact_*` tools remain On-Prem-only, while `source_delete`,
+  `pipeline_delete`, `pipeline_draft_delete`, and Pipeline lifecycle tools are
+  exposed uniformly across local stdio (`--allow-write`), On-Prem HTTP `/mcp`
+  (write tokens), and Cloud Hosted MCP (`workload:write`).
 - Local `tapstate mcp` stdio remains supported whenever the user needs local
   shell `${ENV_VAR}` expansion in `.tap.yml` Source files or local CLI
   workflows.
@@ -408,3 +422,60 @@ failed precondition by removing the precondition. The codes differ only in what
 became of the resource meanwhile, `artifact.version-conflict` meaning somebody
 changed it and `artifact.not-found` meaning somebody removed it. Neither is
 repaired by retrying without the check.
+
+### Typed Delete Tools Across On-Prem And Cloud MCP
+
+Alongside On-Prem-only `artifact_delete`, write-scoped MCP sessions across
+local `tapstate mcp --allow-write` stdio, On-Prem remote Streamable HTTP
+`/mcp`, and Tapstate Cloud Hosted MCP (`workload:write`) expose typed delete
+tools (strictly omitted from read-only `tools/list` and refused with
+`403 insufficient_scope` on read-only grants). When `artifact_delete` is not
+exposed (such as on Cloud Hosted MCP), use the matching typed delete tool with
+its required precondition:
+
+- **`source_delete`**: required `id` (string) and `expectedContentHash` (string,
+  from `source_get`, `source_create`, `source_update`, or `artifact_get`).
+  Returns `{"deleted": true, "id": "<id>", "kind": "source",
+  "expectedContentHash": "<hash>"}`. Guards: stale hash (`412`), missing or
+  malformed hash (`428`), referenced by any Pipeline (`409 source.in-use`), and
+  managed default store (`400`).
+- **`pipeline_delete`**: required `id` (string) and `expectedContentHash`
+  (string, from `pipeline_get`, `pipeline_list`, or `artifact_get`); optional
+  `expectedDraftRevision` (integer `>= 1`; omit or pass `null` only when no
+  authoring draft exists). Returns `{"deleted": true, "id": "<id>",
+  "kind": "pipeline", "expectedContentHash": "<hash>", "draftDeleted": <bool>,
+  "expectedDraftRevision": <int, present when draftDeleted is true>}`. Guards:
+  Pipeline must be stopped (`409`), unreferenced (`409`), matching artifact hash
+  (`412`), and matching draft existence/revision (`412` if an authoring draft
+  exists when `expectedDraftRevision` is omitted or `null`).
+- **`pipeline_draft_delete`**: required `pipelineId` (string) and
+  `expectedRevision` (integer `>= 1`, from `pipeline_draft_get`). Returns
+  `{"deleted": true, "pipelineId": "<pipelineId>", "kind": "pipeline-draft",
+  "expectedRevision": <int>}`. Discards only the authoring draft, leaving any
+  published Pipeline artifact intact; guards against stale revisions (`412`) and
+  missing drafts (`404`).
+
+Apply the same safety discipline as `artifact_delete`: confirm permanent
+removals with the user, never drop `expectedContentHash` or `expectedRevision`
+to bypass a conflict, never delete a referencing Pipeline to clear a Source
+conflict, and never silently stop a running Pipeline as part of deletion.
+
+### Control Pipeline Lifecycle Over MCP
+
+Local `tapstate mcp --allow-write` stdio, On-Prem remote Streamable HTTP `/mcp`
+(write tokens), and Tapstate Cloud Hosted MCP (`workload:write`) expose the same
+four write-scoped Pipeline lifecycle tools (omitted from read-only `tools/list`
+and refused with `403 insufficient_scope` on read-only grants):
+
+- **`pipeline_start`**: required `id` (string); optional `decisions`
+  (`[{finding, action}]`) and `expectedContentHash` (required when `decisions`
+  is non-empty, taken from `startChecks.contentHash`). On `NEEDS_CONFIRMATION`
+  (`409`), relay the returned `startChecks` report to the user and retry only
+  with their explicit `decisions` and `expectedContentHash`.
+- **`pipeline_stop`**: required `id` (string) and explicit required `purgeState`
+  (boolean, no default: `false` keeps resume positions and operator state;
+  `true` clears them). Always confirm `purgeState` with the user.
+- **`pipeline_pause`**: required `id` (string) -- holds the Pipeline without
+  clearing state.
+- **`pipeline_resume`**: required `id` (string) -- resumes a paused Pipeline
+  from its held position.

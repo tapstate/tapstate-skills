@@ -4,12 +4,12 @@ description: >-
   Work with a hosted Tapstate Cloud Cluster over OAuth 2.1 MCP: inspect Sources,
   connection test results, discovered schemas, connectors, read-only data
   previews, bounded no-write Pipeline output previews, Pipelines, Pipeline
-  drafts, and Pipeline observability diagnostics; create or update Sources
-  directly from connector parameters, run connection tests and schema discovery,
-  and draft, preview, and publish Pipelines for Console review. Use when the
-  user asks to connect to Tapstate Cloud, inspect or troubleshoot a Cloud
-  Cluster, create or manage Cloud Sources, or author and publish Cloud
-  Pipelines over MCP.
+  drafts, and Pipeline observability diagnostics; create, update, test, discover
+  schemas for, and delete Sources; draft, preview, publish, and delete Pipeline
+  drafts; and control published Pipeline lifecycle (start, stop, pause, resume)
+  and deletion. Use when the user asks to connect to Tapstate Cloud, inspect or
+  troubleshoot a Cloud Cluster, manage Cloud Sources, or author, run, or manage
+  Cloud Pipelines over MCP.
 ---
 
 # Tapstate Cloud
@@ -17,7 +17,8 @@ description: >-
 Operate a hosted Tapstate Cloud Cluster through the session's MCP tools. Ground
 every claim about Cluster state in a tool result from this session.
 
-Stay read-only until the user asks to create, update, or publish a resource.
+Stay read-only until the user asks to create, update, publish, start, stop,
+pause, resume, or delete a resource.
 
 ## 1. Connection, OAuth Scope, and Tool Discovery
 
@@ -30,15 +31,15 @@ Each OAuth grant is bound to a single selected Cluster and one scope level:
   discovered schemas, connector metadata, read-only Source/Target data previews,
   bounded no-write Pipeline output previews, Pipelines, drafts, pre-start
   checks, and runtime observability. Sessions with only `workload:read` see only
-  read-only tools in `tools/list`; write tools are omitted.
-- `workload:read workload:write` for creating and updating Sources directly
-  from connector parameters, running live connection tests and schema discovery,
-  and authoring and publishing Pipeline drafts. Write access requires an
-  Organization owner or admin role and explicit consent during OAuth
-  authorization.
-
-Pipeline execution control (`start`, `stop`, `pause`, and `resume`) is not
-exposed over Cloud MCP and remains in the Cloud Cluster Console.
+  read-only tools in `tools/list`; write, Pipeline lifecycle, and delete tools
+  are omitted and return `403 insufficient_scope` if invoked.
+- `workload:read workload:write` for creating, updating, testing, discovering
+  schemas for, and deleting Sources; authoring, publishing, and deleting
+  Pipeline drafts; and controlling published Pipeline lifecycle
+  (`pipeline_start`, `pipeline_stop`, `pipeline_pause`, `pipeline_resume`) and
+  deletion (`pipeline_delete`). Write access requires an Organization owner or
+  admin role and explicit consent during OAuth authorization. Raw `artifact_*`
+  tools remain On-Prem-only.
 
 Always inspect the session's exposed MCP tool inventory first. Do not invent
 tool names or assume a fixed server name or tool prefix.
@@ -110,15 +111,17 @@ Cluster before proposing changes or diagnosing issues:
   `pipeline_snapshot`, `pipeline_logs`, and `pipeline_explain` for readiness
   checks, live status, throughput and lag metrics, historical series, runtime
   snapshots, redacted logs, and structured diagnostics. Pipeline lifecycle
-  execution (`start`, `stop`, `pause`, `resume`) remains in the Cloud Cluster
-  Console.
+  execution (`pipeline_start`, `pipeline_stop`, `pipeline_pause`,
+  `pipeline_resume`) and resource deletion (`source_delete`, `pipeline_delete`,
+  `pipeline_draft_delete`) require `workload:write` and are omitted from
+  `tools/list` under `workload:read`.
 
 Report exact resource IDs, statuses, and revisions from the tool responses.
 
-## 4. Author And Test Sources (`workload:write`)
+## 4. Author, Test, and Delete Sources (`workload:write`)
 
-When the user asks to create, update, test, or discover a Source in Tapstate
-Cloud:
+When the user asks to create, update, test, discover, or delete a Source in
+Tapstate Cloud:
 
 1. **Inspect connector fields first:** call `connector_get` (or `connector_list`
    when the connector id is unknown) so every `config` member matches the live
@@ -163,13 +166,27 @@ Cloud:
      with `source_get`, review the concurrent change with the user, and retry
      with the fresh `expectedContentHash`. Never drop `expectedContentHash` to
      force an overwrite.
+5. **Delete a Source with optimistic CAS (`source_delete`):**
+   - Confirm the exact Source `id` with the user first. Deletion is permanent
+     and leaves no tombstone.
+   - Read the current Source with `source_get` (or use the latest `contentHash`
+     from `source_create` or `source_update`), then call `source_delete` with
+     required `id` (string) and `expectedContentHash` (string).
+   - Returns `{"deleted": true, "id": "<id>", "kind": "source",
+     "expectedContentHash": "<hash>"}`.
+   - Safety guards: a stale `expectedContentHash` fails with `412` (re-read with
+     `source_get` and review the concurrent change with the user; never drop the
+     precondition); a missing or malformed hash fails with `428`; a Source still
+     referenced by any Pipeline fails with `409` (`source.in-use` -- report the
+     conflict to the user instead of deleting referencing Pipelines to clear the
+     way); the Cluster's managed default store cannot be deleted (`400`).
 
 Accept user-supplied connection credentials when creating or updating a Source,
 never invent credentials, and never echo raw passwords, secret keys, or
 connection strings containing secrets back in chat summaries, diagnostics, or
 logs.
 
-## 5. Draft, Preview, and Publish Pipelines (`workload:write`)
+## 5. Draft, Preview, Publish, and Delete Pipeline Drafts (`workload:write`)
 
 Cloud Pipeline authoring is draft-first. Follow this sequence:
 
@@ -202,16 +219,78 @@ Cloud Pipeline authoring is draft-first. Follow this sequence:
      sampled input rows across iterations).
 4. **Publish an explicit reviewed revision:**
    - Confirm the target draft and reviewed revision with the user, then call
-     `pipeline_draft_publish` for that explicit revision.
+     `pipeline_draft_publish` for that explicit revision. Publishing creates or
+     updates a stopped Pipeline artifact and never starts execution
+     automatically.
+5. **Discard an authoring draft (`pipeline_draft_delete`):**
+   - Confirm the target `pipelineId` with the user, read the current draft with
+     `pipeline_draft_get`, and call `pipeline_draft_delete` with required
+     `pipelineId` (string) and `expectedRevision` (integer `>= 1`).
+   - Returns `{"deleted": true, "pipelineId": "<pipelineId>",
+     "kind": "pipeline-draft", "expectedRevision": <int>}`.
+   - Discards only the authoring draft and leaves any published Pipeline
+     artifact intact. A stale revision fails with `412` (re-read with
+     `pipeline_draft_get` and confirm rather than overwriting) and a missing
+     draft fails with `404`.
 
-## 6. Troubleshoot Published Pipelines (`workload:read`)
+## 6. Control Pipeline Lifecycle and Delete Pipelines (`workload:write`)
+
+Pipeline execution control and Pipeline deletion require `workload:write` (they
+are omitted from `tools/list` under `workload:read` and return
+`403 insufficient_scope` if invoked without write consent). Never start, stop,
+pause, resume, or delete a Pipeline without explicit user confirmation.
+
+1. **Start a published Pipeline (`pipeline_start`):**
+   - Run `pipeline_start_checks` beforehand to inspect readiness blockers.
+   - Call `pipeline_start` with required `id` (string), plus optional
+     `decisions` (`[{finding, action}]`) and `expectedContentHash` (required
+     whenever `decisions` is non-empty, taken from `startChecks.contentHash`).
+   - If `pipeline_start` returns `NEEDS_CONFIRMATION` (`409`) with a
+     `startChecks` report, relay the exact findings and options to the user,
+     wait for their explicit choices, and retry with their approved `decisions`
+     and `expectedContentHash` from `startChecks.contentHash`. Never invent
+     confirmation decisions on the user's behalf.
+2. **Stop a Pipeline (`pipeline_stop`):**
+   - Call `pipeline_stop` with required `id` (string) and explicit required
+     `purgeState` (boolean, no default: `false` keeps resume positions and
+     operator state; `true` clears them).
+   - Always confirm with the user whether to preserve state
+     (`purgeState: false`) or clear state (`purgeState: true`); never assume
+     `purgeState: true`.
+3. **Pause or resume a Pipeline (`pipeline_pause`, `pipeline_resume`):**
+   - Call `pipeline_pause` with required `id` (string) to hold a running
+     Pipeline without clearing state.
+   - Call `pipeline_resume` with required `id` (string) to resume a paused
+     Pipeline from its held position.
+4. **Delete a published Pipeline (`pipeline_delete`):**
+   - Confirm the exact Pipeline `id` with the user first. Check whether an
+     authoring draft exists (via `pipeline_draft_get` or `pipeline_draft_list`)
+     and read the Pipeline's current `contentHash` (via `pipeline_get` or
+     `pipeline_list`).
+   - Call `pipeline_delete` with required `id` (string) and
+     `expectedContentHash` (string), plus optional `expectedDraftRevision`
+     (integer `>= 1`; omit or pass `null` only when no authoring draft exists).
+     If a draft exists, confirm with the user that both the published Pipeline
+     and the draft should be deleted before supplying `expectedDraftRevision`.
+   - Returns `{"deleted": true, "id": "<id>", "kind": "pipeline",
+     "expectedContentHash": "<hash>", "draftDeleted": <bool>,
+     "expectedDraftRevision": <int, present when draftDeleted is true>}`.
+   - Safety guards: the Pipeline must be stopped (`409` if running or not
+     stopped -- never silently call `pipeline_stop` as part of deletion;
+     stopping requires the user's explicit decision and `purgeState` choice),
+     must be unreferenced (`409`), and must match both `expectedContentHash`
+     (`412`) and draft existence/revision (`412` if an authoring draft exists
+     when `expectedDraftRevision` is omitted or `null`, or if the draft revision
+     moved).
+
+## 7. Troubleshoot Published Pipelines (`workload:read`)
 
 When the user asks to check readiness, inspect health, or troubleshoot a
 published Pipeline:
 
 1. Call `pipeline_status` to check actual and desired state, and
-   `pipeline_start_checks` to inspect pre-start blockers before the user starts
-   the Pipeline in the Console.
+   `pipeline_start_checks` to inspect pre-start blockers before starting the
+   Pipeline.
 2. Call `pipeline_explain` for structured diagnostics and `pipeline_logs` for
    redacted runtime log entries.
 3. Call `pipeline_metrics`, `pipeline_metrics_history`, and `pipeline_snapshot`
@@ -222,19 +301,25 @@ published Pipeline:
    `rootLimit` (`5`-`20`) to inspect per-step `steps` traces and `result`
    documents.
 4. Ground every diagnosis in returned tool results. If the remedy requires
-   starting, stopping, pausing, or resuming the Pipeline, direct the user to the
-   Cloud Cluster Console rather than attempting lifecycle control over MCP.
+   starting, stopping, pausing, or resuming the Pipeline, confirm the exact
+   action (and `purgeState` when stopping) with the user before calling
+   `pipeline_start`, `pipeline_stop`, `pipeline_pause`, or `pipeline_resume`
+   under `workload:write`; on a read-only `workload:read` session, tell the user
+   to re-authorize with `workload:write` or perform the lifecycle action in the
+   Cloud Cluster Console.
 
-## 7. Human Review and Execution Handoff in the Cluster Console
+## 8. Review Handoff and State Distinction
 
-First published Pipelines land in a stopped state and return a `consoleUrl`.
+First published Pipelines land in a stopped state and return a `consoleUrl`;
+`pipeline_draft_publish` never starts execution automatically.
 
-- Share that exact `consoleUrl` with the user so they can review the published
-  Pipeline and start it in the Cluster Console.
-- Pipeline execution control (`start`, `stop`, `pause`, and `resume`) remains in
-  the Cloud Cluster Console and is not available over Cloud MCP.
+- Share that exact `consoleUrl` when the user wants to inspect the published
+  Pipeline in the Cluster Console, or start it over MCP with `pipeline_start`
+  after explicit user confirmation when `workload:write` is granted (checking
+  `pipeline_start_checks` first).
 - Keep drafted, previewed, published, and running distinct: neither
   `pipeline_preview` (no-write sampled preview) nor `pipeline_draft_publish`
-  starts the Pipeline or writes to a target, so never claim it is running or
-  delivering data until read-only observability or data preview tools confirm
-  it.
+  starts the Pipeline or writes to a target, and `pipeline_start` requests a
+  state transition rather than proving data delivery, so never claim a Pipeline
+  is running or delivering data until observability (`pipeline_status`,
+  `pipeline_metrics`, `pipeline_logs`) or data preview tools confirm it.

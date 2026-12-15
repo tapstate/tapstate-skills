@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LC_ALL: C.UTF-8
-      TAPSTATE_COMMIT: 62f4db404ddd74919f85898c5054ccf7fc77109d
-      TAPSTATE_CLI_VERSION: 0.9.0
-      TAPSTATE_CLI_LINUX_X64_SHA256: 8df4235f64345f6d769696f998489d51c33105993b62b7b7a01ba3387a8731cf
-      TAPSTATE_SCHEMA_SHA256: 7809b65ec7f8e3c0ad04608bd9f40dc995df7794f4b5d00b7f2082ff49adc6e3
+      TAPSTATE_COMMIT: 305d553281620e0aaf0e35b6fcf64591b8ee8f92
+      TAPSTATE_CLI_VERSION: 0.10.1
+      TAPSTATE_CLI_LINUX_X64_SHA256: 491363eb27c516090ec50184a23305e2e139781dcd89fc69c99319013dab5518
+      TAPSTATE_SCHEMA_SHA256: 50d44d57c4bc7b462b8abb7e6f13e06b005fded7013b85d957db972236011321
       # Pinned separately from TAPSTATE_COMMIT above, and that is not an oversight. That pin carries
       # the DSL schema and the CLI; the two files below are a character check. Moving one pin to
       # reach the other's artifact would force this repository to adopt every schema change in
@@ -421,9 +421,9 @@ jobs:
       - name: Verify canonical match fields and typed model diagnostics
         run: java -ea -cp ".upstream/tapstate/cli/target/cli-${TAPSTATE_CLI_VERSION}.jar" .github/scripts/MatchExamples.java
 
-      # Release 0.9.0 supports flat embeds but predates explicit target matching.
-      # The source build has the same version string. Check both artifacts independently.
-      - name: Validate compatibility examples with the pinned released CLI
+      # Release 0.10.1 supports flat embeds, explicit target matching, and create_match_index.
+      # Check both the pinned source build and the published binary independently.
+      - name: Validate every example with the pinned released CLI
         shell: bash
         run: |
           set -euo pipefail
@@ -440,13 +440,6 @@ jobs:
           cli="$(find "$stage" -type f -path '*/bin/tapstate' -print -quit)"
           [[ -n "$cli" && -x "$cli" ]]
           [[ "$($cli --version)" == "tapstate ${TAPSTATE_CLI_VERSION}" ]]
-          examples=skills/dsl-authoring/assets/examples
-          for name in straight-cdc filter-and-map nested-document; do
-            "$cli" validate "$examples/$name"
-          done
-          if "$cli" validate "$examples/match-filtered-orders" > "$stage/diagnostic" 2>&1; then
-            echo "::error::Recheck the published CLI compatibility boundary."
-            exit 1
-          fi
-          grep -F 'TS0010002' "$stage/diagnostic"
-          grep -F 'match_fields' "$stage/diagnostic"
+          while IFS= read -r example; do
+            "$cli" validate "$example"
+          done < <(find skills/dsl-authoring/assets/examples -mindepth 1 -maxdepth 1 -type d -print | sort)

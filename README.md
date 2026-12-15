@@ -60,8 +60,9 @@ codex plugin add tapstate-skills@tapstate-skills
 The Codex marketplace resolves the repository-native
 `.agents/plugins/marketplace.json` entry and the root
 `.codex-plugin/plugin.json` manifest. The plugin uses the repository's existing
-`skills/` directory. Refresh to 1.1.11 using the commands above for the latest
-`dsl-authoring` flows, including reusing saved Sources on a supporting server.
+`skills/` directory. Refresh to 1.1.12 using the commands above for the latest
+`dsl-authoring` flows, including Tapstate 0.10.1 target matching,
+`create_match_index`, and saved-Source reuse.
 
 ### Tapstate Cloud plugin
 
@@ -132,21 +133,21 @@ generated schema checksum, CLI version, and verified release-archive checksum
 used to test the Skill. The vendored schema is copied byte-for-byte from that
 Tapstate commit and remains the machine-readable grammar authority.
 
-`tapstate-skills` 1.1.11 builds on the 1.1.10 unified Source, preview, and
-On-Prem remote HTTP `/mcp` flows in `dsl-authoring` by documenting typed
+`tapstate-skills` 1.1.12 updates `dsl-authoring` to the Tapstate 0.10.1 schema
+and runtime contract: optional `serve.sync[].create_match_index` (upsert-only),
+open non-unique top-level scalar `match_fields` (plain upsert by `after`), and
+proven-unique key changes split into `DELETE(old) + UPSERT(new)` through
+standard connector writes, building on the 1.1.11 lifecycle controls
+(`pipeline_start`, `pipeline_stop`, `pipeline_pause`, `pipeline_resume`) and
 optimistic-concurrency deletion (`source_delete`, `pipeline_delete`,
-`pipeline_draft_delete`) alongside `artifact_delete` and Pipeline lifecycle
-controls (`pipeline_start`, `pipeline_stop`, `pipeline_pause`,
-`pipeline_resume`) across local stdio, On-Prem HTTP `/mcp`, and Cloud Hosted
-MCP, and `tapstate-cloud` 1.1.4 updates the Cloud Skill for `workload:write`
-Pipeline lifecycle control (`pipeline_start`, `pipeline_stop`, `pipeline_pause`,
-`pipeline_resume`) and resource deletion (`source_delete`, `pipeline_delete`,
-`pipeline_draft_delete`). Use the native plugin refresh commands above to
-update an existing installation. The published 0.9.0 CLI validates the three
-compatibility examples. The three `match-*` examples
-require the source build pinned in `upstream.lock` or a release that includes
-the feature. Both tested CLIs print 0.9.0. Verify provenance before editing an
-existing Pipeline or interpreting an unknown-field diagnostic.
+`pipeline_draft_delete`, `artifact_delete`), while `tapstate-cloud` remains at
+1.1.4. Use the native plugin refresh commands above to update an existing
+installation. Both the published 0.10.1 CLI and the source build pinned in
+`upstream.lock` print 0.10.1 and validate all six bundled examples, including
+the three `match-*` examples and `create_match_index`. Older CLI releases such
+as 0.9.0 reject `match_fields` and `create_match_index` with `TS0010002`.
+Verify provenance before editing an existing Pipeline or interpreting an
+unknown-field diagnostic.
 
 The lock also records a second, independent Tapstate pin for the character check this
 repository runs over its own tracked files and commit messages: that check and

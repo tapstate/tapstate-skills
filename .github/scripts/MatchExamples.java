@@ -25,7 +25,8 @@ class MatchExamples {
 
     public static void main(String[] args) throws IOException {
         var single = read("match-filtered-orders");
-        var pipeline = roundTrip(single, "match_fields: [tenant_id, order_no]");
+        var pipeline = roundTrip(single, "match_fields: [tenant_id, order_no]",
+                "create_match_index: true");
         verifyComposite(pipeline);
 
         var renamedYaml = read("match-renamed-tables");
@@ -36,7 +37,9 @@ class MatchExamples {
         var nested = roundTrip(read("match-nested-orders"),
                 "key: [order_id, line_no]",
                 "match_fields: [tenant_id, order_no]");
-        assert !new CanonicalWriter().write(nested).contains("arrayKey:");
+        var nestedCanonical = new CanonicalWriter().write(nested);
+        assert !nestedCanonical.contains("arrayKey:");
+        assert !nestedCanonical.contains("create_match_index:");
         verifyNested(nested);
         roundTrip(read("nested-document"), "arrayKey: [order_id]");
 
@@ -44,6 +47,10 @@ class MatchExamples {
         reject("serve.sync[0].match_fields", () -> checkSync(single.replace(fields, "[]")));
         reject("serve.sync[0].match_fields", () -> checkSync(single.replace(fields, "[order_no, order_no]")));
         reject("serve.sync[0].write_mode", () -> checkSync(single.replace("upsert", "append")));
+        var indexOnly = single.replace("      match_fields: [tenant_id, order_no]\n", "");
+        assert !indexOnly.equals(single);
+        checkSync(indexOnly);
+        reject("serve.sync[0].write_mode", () -> checkSync(indexOnly.replace("upsert", "append")));
         reject("serve.sync[0].match_fields_by_table", () -> checkSync(
                 single + "\n      match_fields_by_table: {}"));
     }
@@ -80,12 +87,14 @@ class MatchExamples {
         var result = NodeModelDerivation.deriveWithEvidence(pipeline, List.of(source),
                 Set.of("src_commerce"), Map.of(), false, Map.of("orders", List.of(key)));
         var output = result.outputs().get("numbered");
-        var selected = ((ServeBlock.Inline) pipeline.serve()).sync().getFirst().matchFields();
-        MatchFieldsRules.validateOutput("target", "orders", selected, output);
+        var sync = ((ServeBlock.Inline) pipeline.serve()).sync().getFirst();
+        assert sync.createsMatchIndex();
+        var selected = sync.matchFields();
+        assert MatchFieldsRules.validateOutput("target", "orders", selected, output);
+        assert !MatchFieldsRules.validateOutput("target", "orders", List.of("order_no"), output);
+        assert !MatchFieldsRules.validateOutput("target", "orders", selected.reversed(), output);
         reject("target.orders.match_fields", () ->
-                MatchFieldsRules.validateOutput("target", "orders", List.of("order_no"), output));
-        reject("target.orders.match_fields", () ->
-                MatchFieldsRules.validateOutput("target", "orders", selected.reversed(), output));
+                MatchFieldsRules.validateOutput("target", "orders", List.of("external_id"), output));
     }
 
     private static void verifyRenamedTables(PipelineResource tables, String yaml) {
@@ -146,7 +155,7 @@ class MatchExamples {
         for (var entry : byFinalTable.entrySet()) {
             var selected = target.matchFieldsForTable(entry.getKey());
             if (selected.isPresent()) {
-                MatchFieldsRules.validateOutput(node, entry.getKey(), selected.get(), entry.getValue());
+                assert MatchFieldsRules.validateOutput(node, entry.getKey(), selected.get(), entry.getValue());
             }
         }
     }
@@ -183,14 +192,14 @@ class MatchExamples {
             assert evidence != null && evidence.presence() == NodeModelEvidence.Presence.REQUIRED
                     && evidence.nullability() == NodeModelEvidence.Nullability.NON_NULL : field;
         }
-        MatchFieldsRules.validateOutput("target", "orders", target.matchFields(), output);
-        MatchFieldsRules.validateOutput("target", "orders", List.of("id"), output);
+        assert MatchFieldsRules.validateOutput("target", "orders", target.matchFields(), output);
+        assert MatchFieldsRules.validateOutput("target", "orders", List.of("id"), output);
+        assert !MatchFieldsRules.validateOutput("target", "orders", List.of("order_no"), output);
+        assert !MatchFieldsRules.validateOutput("target", "orders", target.matchFields().reversed(), output);
         reject("target.orders.match_fields", () ->
                 MatchFieldsRules.validateOutput("target", "orders", List.of("order_id", "line_no"), output));
         reject("target.orders.match_fields", () ->
-                MatchFieldsRules.validateOutput("target", "orders", List.of("order_no"), output));
-        reject("target.orders.match_fields", () ->
-                MatchFieldsRules.validateOutput("target", "orders", target.matchFields().reversed(), output));
+                MatchFieldsRules.validateOutput("target", "orders", List.of("items"), output));
     }
 
     private static void reject(String path, Runnable action) {

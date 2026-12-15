@@ -140,10 +140,13 @@ array child with a many-to-one flat child.
 Start with a config-free example under `assets/examples/` and confirm its
 assumptions against the user's discovered model before use.
 
-- `match-filtered-orders` selects visible orders. It assumes a complete
-  non-null unique key on `(tenant_id, external_id)`. Map renames the second
-  field to `order_no`. Keep both fields in that order so two tenants can use
-  the same number.
+- `match-filtered-orders` selects visible orders and requests target index
+  creation with `create_match_index: true`. It assumes a complete non-null
+  unique key on `(tenant_id, external_id)`. Map renames the second field to
+  `order_no`. Keep both fields in that order for a proven unique key so two
+  tenants can use the same number (a partial or reordered top-level scalar
+  selection is accepted as a non-unique match key with plain upsert by `after`,
+  whereas absent and container fields are rejected).
 - `match-renamed-tables` assumes an `id` key on each input. The Map consumes
   `orders.id`. The live target uses `order_no` on `live_orders` and its
   default `id` on `live_customers`. The archive target overrides

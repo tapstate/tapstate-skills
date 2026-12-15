@@ -57,10 +57,11 @@ new contract.
    cycle. Preserve existing names and IDs unless the requested change requires a
    migration, and update every affected reference together.
    For upserts, resolve `match_fields_by_table` and `match_fields` against final
-   names. Check each ordered key using `references/pipeline-semantics.md`.
-   Preserve explicit selections on older CLIs. Before changing a running or
-   previously started Pipeline, read the recovery section in
-   `references/runtime-support.md`.
+   names, and use optional `create_match_index: true` only on `upsert` targets
+   when index creation is requested. Check proven-unique vs non-unique scalar
+   rules using `references/pipeline-semantics.md`. Preserve explicit selections
+   on older CLIs. Before changing a running or previously started Pipeline, read
+   the recovery section in `references/runtime-support.md`.
 6. Choose the validation path before running the CLI. If the local workspace
    contains the complete reference graph, run `tapstate validate <workspace-path>`
    and repair its coded diagnostics. If an online Pipeline depends on Sources
